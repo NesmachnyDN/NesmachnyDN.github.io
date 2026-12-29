@@ -29,3 +29,8 @@ ranking guarantee. The OAuth callback remains outside the sitemap and noindex.
 
 After deployment, monitor indexing in Google Search Console, Bing Webmaster Tools
 and Yandex Webmaster; submit the canonical sitemap where property access exists.
+
+For changed canonical pages, after successful production deployment run
+`python scripts/notify_indexnow.py` to notify IndexNow participants. The key
+file is a public domain-verification token, not an account credential.
+An accepted notification requests re-crawling, but is not proof of indexing.

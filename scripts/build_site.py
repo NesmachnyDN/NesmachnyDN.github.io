@@ -386,6 +386,7 @@ def main() -> None:
     (OUTPUT_DIR / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n", encoding="utf-8")
     (OUTPUT_DIR / "sitemap.xml").write_text(build_sitemap(), encoding="utf-8")
     (OUTPUT_DIR / "llms.txt").write_text(build_llms(data), encoding="utf-8")
+    shutil.copy2(ROOT / "site" / "indexnow-key.txt", OUTPUT_DIR / "indexnow-key.txt")
     for locale in ("ru", "en"):
         (OUTPUT_DIR / f"profile.{locale}.md").write_text(build_profile_markdown(data, locale), encoding="utf-8")
     print("Built RU default and EN alternate portfolio pages")

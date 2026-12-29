@@ -95,7 +95,7 @@ def validate_page(path: Path, expected_lang: str) -> tuple[int, int]:
 
 
 def main() -> None:
-    required = [SITE / "index.html", SITE / "en" / "index.html", SITE / "style.css", SITE / "evidence.css", SITE / ".nojekyll", SITE / "robots.txt", SITE / "sitemap.xml", SITE / "llms.txt", SITE / "profile.ru.md", SITE / "profile.en.md", SITE / "oauth" / "avito" / "callback" / "index.html"]
+    required = [SITE / "index.html", SITE / "en" / "index.html", SITE / "style.css", SITE / "evidence.css", SITE / ".nojekyll", SITE / "robots.txt", SITE / "sitemap.xml", SITE / "llms.txt", SITE / "indexnow-key.txt", SITE / "profile.ru.md", SITE / "profile.en.md", SITE / "oauth" / "avito" / "callback" / "index.html"]
     missing = [str(p.relative_to(SITE)) for p in required if not p.exists()]
     if missing: raise SystemExit(f"Missing generated files: {missing}")
     ru = validate_page(SITE / "index.html", "ru")
@@ -113,6 +113,9 @@ def main() -> None:
     robots = (SITE / "robots.txt").read_text(encoding="utf-8")
     if "User-agent: *" not in robots or "Allow: /" not in robots or f"Sitemap: {origin}sitemap.xml" not in robots:
         raise SystemExit("Invalid robots.txt")
+    key = (SITE / "indexnow-key.txt").read_text(encoding="utf-8").strip()
+    if not re.fullmatch(r"[a-zA-Z0-9-]{8,128}", key):
+        raise SystemExit("Invalid IndexNow public verification key")
     llms = (SITE / "llms.txt").read_text(encoding="utf-8")
     data = json.loads((ROOT / "portfolio.json").read_text(encoding="utf-8"))
     for locale, page in (("ru", SITE / "index.html"), ("en", SITE / "en" / "index.html")):
