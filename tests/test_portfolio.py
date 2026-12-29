@@ -24,7 +24,7 @@ class PortfolioTests(unittest.TestCase):
         self.assertIn('<html lang="ru">', ru)
         self.assertIn('<html lang="en">', en)
         self.assertIn(self.data["profile"]["ru"]["headline"], ru)
-        self.assertIn(self.data["profile"]["headline"], en)
+        self.assertIn(build_site.esc(self.data["profile"]["headline"]), en)
         self.assertIn('href="https://nesmachniy.ru/en/"', ru)
         self.assertIn('href="https://nesmachniy.ru/"', en)
         self.assertIn('hreflang="ru"', ru)

@@ -7,6 +7,7 @@ import json
 import shutil
 from pathlib import Path
 from urllib.parse import urlparse
+from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_FILE = ROOT / "portfolio.json"
@@ -15,6 +16,8 @@ EVIDENCE_STYLE_FILE = ROOT / "site" / "evidence.css"
 ASSET_DIR = ROOT / "site" / "assets"
 OUTPUT_DIR = ROOT / "_site"
 SITE_URL = "https://nesmachniy.ru/"
+PERSON_ID = SITE_URL + "#person"
+PROFILE_FIELDS = ("seo_title", "seo_description", "job_title", "location", "career_heading", "career_intro", "role_focus", "career_evidence", "career_skills", "work_format")
 
 UI = {
     "en": {
@@ -101,6 +104,13 @@ def validate(data: dict) -> None:
     for field in ("name", "headline", "summary"):
         if not profile["ru"].get(field):
             fail(f"profile.ru.{field} is required")
+    for localized in (profile, profile["ru"]):
+        for field in PROFILE_FIELDS:
+            if not localized.get(field):
+                fail(f"profile.{field} is required in both languages")
+        for field in ("career_evidence", "career_skills"):
+            if not isinstance(localized[field], list) or not all(isinstance(item, str) and item.strip() for item in localized[field]):
+                fail(f"profile.{field} must be a non-empty list of text")
     focus = data.get("focus", [])
     if not focus or set(data.get("focus_details", {})) != set(focus) or set(data.get("focus_ru", {})) != set(focus):
         fail("focus localization must exactly match focus values")
@@ -205,9 +215,109 @@ def render_catalog(project: dict, locale: str) -> str:
         title_html = esc(project["title"])
         action_html = f'<span class="catalog-link catalog-demo">{esc(PROOF_ACCESS[locale][project["proof"]["access"]])}</span>'
     return (
-        f'<article class="catalog-item"><div><h3>{title_html}</h3></div>'
+        f'<article class="catalog-item" id="case-{project["order"]}"><div><h3>{title_html}</h3></div>'
         f'<div class="catalog-summary"><p>{esc(project["summary"])}</p>{render_proof(project, locale)}</div>{action_html}</article>'
     )
+
+
+def build_profile_schema(data: dict, locale: str) -> dict:
+    profile = localized_profile(data, locale)
+    other = localized_profile(data, "en" if locale == "ru" else "ru")
+    page_url = SITE_URL if locale == "ru" else SITE_URL + "en/"
+    return {
+        "@context": "https://schema.org",
+        "@type": "ProfilePage",
+        "@id": page_url + "#profile",
+        "url": page_url,
+        "inLanguage": locale,
+        "name": profile["seo_title"],
+        "description": profile["seo_description"],
+        "mainEntity": {
+            "@type": "Person",
+            "@id": PERSON_ID,
+            "name": profile["name"],
+            "alternateName": other["name"],
+            "url": SITE_URL,
+            "jobTitle": profile["job_title"],
+            "description": profile["summary"],
+            "image": profile["avatar"],
+            "sameAs": [profile[key] for key in ("github", "linkedin", "setka")],
+            "knowsAbout": list(dict.fromkeys(profile["career_skills"] + (data["core_ru"] if locale == "ru" else data["core"]))),
+        },
+    }
+
+
+def render_career(profile: dict, locale: str) -> str:
+    areas = "Направления работы" if locale == "ru" else "Architecture roles"
+    skills = "Компетенции" if locale == "ru" else "Skills"
+    evidence = "".join(f"<li>{esc(item)}</li>" for item in profile["career_evidence"])
+    return (
+        f'<section class="approach-section" id="experience"><div class="section-heading">'
+        f'<h2>{esc(profile["career_heading"])}</h2><p class="section-lead">{esc(profile["career_intro"])}</p>'
+        f'</div><div class="approach-grid"><div><ul class="career-evidence">{evidence}</ul></div>'
+        f'<div><h3>{areas}</h3><p>{esc(profile["role_focus"])}</p>'
+        f'<p>{esc(profile["work_format"])}</p><h3>{skills}</h3><div class="tags">{render_tags(profile["career_skills"])}</div></div></div></section>'
+    )
+
+
+def build_profile_markdown(data: dict, locale: str) -> str:
+    profile = localized_profile(data, locale)
+    page_url = SITE_URL if locale == "ru" else SITE_URL + "en/"
+    lines = [
+        f'# {profile["name"]} — {profile["headline"]}', "",
+        f'[{profile["seo_title"]}]({page_url})', "",
+        profile["summary"], "", profile["location"], "",
+        f'## {profile["career_heading"]}', "", profile["career_intro"], "", profile["role_focus"], "", profile["work_format"], "",
+        *[f"- {item}" for item in profile["career_evidence"]], "",
+        ", ".join(profile["career_skills"]), "",
+        "## Архитектурные кейсы" if locale == "ru" else "## Architecture cases", "",
+    ]
+    for item in sorted(data["projects"], key=lambda p: p["order"]):
+        project = localized_project(item, locale)
+        lines.extend([
+            f'### [{project["title"]}]({page_url}#case-{project["order"]})', "",
+            project["summary"], "",
+            f'{PROOF_ACCESS[locale][project["proof"]["access"]]} · {PROOF_ORIGIN[locale][project["proof"]["origin"]]}',
+            ", ".join(project["tags"]), "",
+        ])
+        if project.get("url"):
+            lines.extend([f'[GitHub]({project["url"]})', ""])
+    lines.extend(["## Контакты" if locale == "ru" else "## Contact", "",
+                  *[f'- [{key}]({profile[key]})' for key in ("github", "linkedin", "setka")],
+                  f'- {profile["email"]}', ""])
+    return "\n".join(lines)
+
+
+def build_llms(data: dict) -> str:
+    en = localized_profile(data, "en")
+    ru = localized_profile(data, "ru")
+    return "\n".join([
+        f'# {en["name"]} / {ru["name"]}', "",
+        f'> {en["headline"]}. {en["career_intro"]}', "",
+        "Official bilingual professional portfolio. The HTML pages are the canonical sources; the Markdown profiles are generated from the same public content.", "",
+        "## Professional profile / Профессиональный профиль", "",
+        f'- [Русский сайт]({SITE_URL}): {ru["seo_description"]}',
+        f'- [English website]({SITE_URL}en/): {en["seo_description"]}',
+        f'- [Профиль и кейсы в Markdown]({SITE_URL}profile.ru.md)',
+        f'- [Profile and cases in Markdown]({SITE_URL}profile.en.md)',
+        f'- [Public GitHub profile]({en["github"]})',
+        "",
+    ])
+
+
+def build_sitemap() -> str:
+    ns = "http://www.sitemaps.org/schemas/sitemap/0.9"
+    xhtml = "http://www.w3.org/1999/xhtml"
+    ET.register_namespace("", ns)
+    ET.register_namespace("xhtml", xhtml)
+    urls = {"ru": SITE_URL, "en": SITE_URL + "en/", "x-default": SITE_URL}
+    root = ET.Element(f"{{{ns}}}urlset")
+    for locale in ("ru", "en"):
+        url = ET.SubElement(root, f"{{{ns}}}url")
+        ET.SubElement(url, f"{{{ns}}}loc").text = urls[locale]
+        for lang, href in urls.items():
+            ET.SubElement(url, f"{{{xhtml}}}link", {"rel": "alternate", "hreflang": lang, "href": href})
+    return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
 def build_html(data: dict, locale: str = "ru") -> str:
@@ -234,8 +344,9 @@ def build_html(data: dict, locale: str = "ru") -> str:
     else:
         focus_items = "".join(f'<li><span class="focus-index">0{i}</span><strong class="focus-title">{esc(key)}</strong><p class="focus-detail">{esc(data["focus_details"][key])}</p></li>' for i, key in enumerate(data["focus"], 1))
         core = data["core"]
-    structured = {"@context":"https://schema.org","@type":"Person","name":profile["name"],"jobTitle":profile["headline"],"description":profile["summary"],"url":page_url,"image":data["profile"]["avatar"],"sameAs":[data["profile"]["github"],data["profile"]["linkedin"],data["profile"]["setka"]],"knowsAbout":core}
-    return f'''<!doctype html><html lang="{ui['lang']}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1020"><title>{esc(profile['name'])} — {esc(profile['headline'])}</title><meta name="description" content="{esc(profile['summary'])}"><meta property="og:type" content="website"><meta property="og:locale" content="{ui['locale']}"><meta property="og:url" content="{page_url}"><meta property="og:title" content="{esc(profile['name'])} — {esc(profile['headline'])}"><meta property="og:description" content="{esc(profile['summary'])}"><meta property="og:image" content="{esc(data['profile']['avatar'])}"><link rel="canonical" href="{page_url}"><link rel="alternate" hreflang="ru" href="{SITE_URL}"><link rel="alternate" hreflang="en" href="{SITE_URL}en/"><link rel="alternate" hreflang="x-default" href="{SITE_URL}"><link rel="stylesheet" href="{asset_prefix}style.css?v={style_version}"><link rel="stylesheet" href="{asset_prefix}evidence.css?v={evidence_style_version}"><script type="application/ld+json">{json.dumps(structured,ensure_ascii=False).replace('</','<\\/')}</script></head><body><a class="skip-link" href="#content">{ui['skip']}</a><header class="site-header"><a class="brand" href="#top" aria-label="{ui['aria_top']}">DN</a><div class="header-actions"><nav aria-label="{ui['aria_nav']}"><a href="#selected">{ui['nav_selected']}</a><a href="#work">{ui['nav_all']}</a><a href="#focus">{ui['nav_focus']}</a><a href="#contact">{ui['nav_contact']}</a></nav><a class="language-switch" href="{alt_url}" hreflang="{'en' if locale=='ru' else 'ru'}">{alt_label}</a></div></header><main id="content"><section class="hero" id="top"><div class="hero-copy"><p class="eyebrow">{ui['portfolio']}</p><h1>{esc(profile['name'])}</h1><p class="headline">{esc(profile['headline'])}</p><p class="hero-summary">{esc(profile['summary'])}</p><div class="actions"><a class="button primary" href="#selected">{ui['view']}</a><a class="button" href="{esc(data['profile']['linkedin'])}">LinkedIn ↗</a><a class="button" href="{esc(data['profile']['github'])}">GitHub ↗</a><a class="button" href="{esc(data['profile']['setka'])}">{ui['setka']} ↗</a></div></div><aside class="hero-panel" aria-label="{ui['aria_overview']}"><div class="portrait-row"><img class="portrait" src="{esc(data['profile']['avatar'])}" alt="{esc(profile['name'])}" width="96" height="96"><div><p class="eyebrow">{ui['overview']}</p><strong class="portrait-name">{esc(profile['name'])}</strong><span class="portrait-role">{esc(profile['headline'])}</span></div></div><div class="metrics"><div><strong>{len(projects)}</strong><span>{ui['cases']}</span></div><div><strong>{len(featured)}</strong><span>{ui['selected_works']}</span></div><div><strong>{len(data['focus'])}</strong><span>{ui['tracks']}</span></div></div><div class="hero-rule"></div><p class="panel-label">{ui['core']}</p><div class="tags large">{render_tags(core)}</div></aside></section><section class="selected-section" id="selected"><div class="section-heading content-heading"><p class="eyebrow">{ui['selected']}</p><h2>{ui['selected_title']}</h2><p class="section-lead">{ui['selected_lead']}</p></div><div class="featured-grid">{cards}</div></section><section class="work-index" id="work"><div><p class="eyebrow">{ui['all']}</p><h2>{ui['all_title']}</h2></div><div class="track-links">{cat_nav}</div></section>{''.join(sections)}<section class="focus-section" id="focus"><div class="section-heading"><p class="eyebrow">{ui['discipline']}</p><h2>{ui['focus_title']}</h2></div><ul class="focus-grid">{focus_items}</ul></section><section class="contact-section" id="contact"><div><p class="eyebrow">{ui['contact']}</p><h2>{ui['links']}</h2></div><div class="contact-links"><a href="mailto:{esc(data['profile']['email'])}">{esc(data['profile']['email'])}</a><a href="{esc(data['profile']['linkedin'])}">LinkedIn ↗</a><a href="{esc(data['profile']['github'])}">GitHub ↗</a><a href="{esc(data['profile']['setka'])}">{ui['setka']} ↗</a></div></section></main><footer><span>© {esc(profile['name'])}</span><span>{ui['footer']}</span></footer></body></html>'''
+    structured = build_profile_schema(data, locale)
+    career = render_career(profile, locale)
+    return f'''<!doctype html><html lang="{ui['lang']}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1020"><title>{esc(profile['seo_title'])}</title><meta name="description" content="{esc(profile['seo_description'])}"><meta name="robots" content="index,follow,max-snippet:-1"><meta property="og:type" content="profile"><meta property="og:locale" content="{ui['locale']}"><meta property="og:url" content="{page_url}"><meta property="og:title" content="{esc(profile['seo_title'])}"><meta property="og:description" content="{esc(profile['seo_description'])}"><meta property="og:locale:alternate" content="{UI['en' if locale == 'ru' else 'ru']['locale']}"><meta name="twitter:card" content="summary"><meta property="og:image" content="{esc(data['profile']['avatar'])}"><link rel="canonical" href="{page_url}"><link rel="alternate" hreflang="ru" href="{SITE_URL}"><link rel="alternate" hreflang="en" href="{SITE_URL}en/"><link rel="alternate" hreflang="x-default" href="{SITE_URL}"><link rel="stylesheet" href="{asset_prefix}style.css?v={style_version}"><link rel="stylesheet" href="{asset_prefix}evidence.css?v={evidence_style_version}"><script type="application/ld+json">{json.dumps(structured,ensure_ascii=False).replace('</','<\\/')}</script></head><body><a class="skip-link" href="#content">{ui['skip']}</a><header class="site-header"><a class="brand" href="#top" aria-label="{ui['aria_top']}">DN</a><div class="header-actions"><nav aria-label="{ui['aria_nav']}"><a href="#experience">{esc(profile['career_heading'])}</a><a href="#selected">{ui['nav_selected']}</a><a href="#work">{ui['nav_all']}</a><a href="#focus">{ui['nav_focus']}</a><a href="#contact">{ui['nav_contact']}</a></nav><a class="language-switch" href="{alt_url}" hreflang="{'en' if locale=='ru' else 'ru'}">{alt_label}</a></div></header><main id="content"><section class="hero" id="top"><div class="hero-copy"><p class="eyebrow">{ui['portfolio']}</p><h1>{esc(profile['name'])}</h1><p class="headline">{esc(profile['headline'])}</p><p class="hero-summary">{esc(profile['summary'])}</p><p class="muted">{esc(profile['location'])}</p><div class="actions"><a class="button primary" href="#selected">{ui['view']}</a><a class="button" href="{esc(data['profile']['linkedin'])}">LinkedIn ↗</a><a class="button" href="{esc(data['profile']['github'])}">GitHub ↗</a><a class="button" href="{esc(data['profile']['setka'])}">{ui['setka']} ↗</a></div></div><aside class="hero-panel" aria-label="{ui['aria_overview']}"><div class="portrait-row"><img class="portrait" src="{esc(data['profile']['avatar'])}" alt="{esc(profile['name'])}" width="96" height="96"><div><p class="eyebrow">{ui['overview']}</p><strong class="portrait-name">{esc(profile['name'])}</strong><span class="portrait-role">{esc(profile['headline'])}</span></div></div><div class="metrics"><div><strong>{len(projects)}</strong><span>{ui['cases']}</span></div><div><strong>{len(featured)}</strong><span>{ui['selected_works']}</span></div><div><strong>{len(data['focus'])}</strong><span>{ui['tracks']}</span></div></div><div class="hero-rule"></div><p class="panel-label">{ui['core']}</p><div class="tags large">{render_tags(core)}</div></aside></section>{career}<section class="selected-section" id="selected"><div class="section-heading content-heading"><p class="eyebrow">{ui['selected']}</p><h2>{ui['selected_title']}</h2><p class="section-lead">{ui['selected_lead']}</p></div><div class="featured-grid">{cards}</div></section><section class="work-index" id="work"><div><p class="eyebrow">{ui['all']}</p><h2>{ui['all_title']}</h2></div><div class="track-links">{cat_nav}</div></section>{''.join(sections)}<section class="focus-section" id="focus"><div class="section-heading"><p class="eyebrow">{ui['discipline']}</p><h2>{ui['focus_title']}</h2></div><ul class="focus-grid">{focus_items}</ul></section><section class="contact-section" id="contact"><div><p class="eyebrow">{ui['contact']}</p><h2>{ui['links']}</h2></div><div class="contact-links"><a href="mailto:{esc(data['profile']['email'])}">{esc(data['profile']['email'])}</a><a rel="me" href="{esc(data['profile']['linkedin'])}">LinkedIn ↗</a><a rel="me" href="{esc(data['profile']['github'])}">GitHub ↗</a><a rel="me" href="{esc(data['profile']['setka'])}">{ui['setka']} ↗</a><a href="{asset_prefix}profile.{locale}.md">{'Профиль в Markdown' if locale == 'ru' else 'Profile in Markdown'}</a></div></section></main><footer><span>© {esc(profile['name'])}</span><span>{ui['footer']}</span></footer></body></html>'''
 
 
 def main() -> None:
@@ -273,7 +384,10 @@ def main() -> None:
     shutil.copytree(ASSET_DIR, OUTPUT_DIR / "assets")
     (OUTPUT_DIR / ".nojekyll").write_text("", encoding="utf-8")
     (OUTPUT_DIR / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n", encoding="utf-8")
-    (OUTPUT_DIR / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>{SITE_URL}</loc></url><url><loc>{SITE_URL}en/</loc></url></urlset>', encoding="utf-8")
+    (OUTPUT_DIR / "sitemap.xml").write_text(build_sitemap(), encoding="utf-8")
+    (OUTPUT_DIR / "llms.txt").write_text(build_llms(data), encoding="utf-8")
+    for locale in ("ru", "en"):
+        (OUTPUT_DIR / f"profile.{locale}.md").write_text(build_profile_markdown(data, locale), encoding="utf-8")
     print("Built RU default and EN alternate portfolio pages")
 
 
