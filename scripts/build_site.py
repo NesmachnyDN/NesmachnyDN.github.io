@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 from urllib.parse import urlparse
@@ -11,6 +12,7 @@ from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_FILE = ROOT / "portfolio.json"
+CASE_DETAILS_FILE = ROOT / "case-details.json"
 STYLE_FILE = ROOT / "site" / "style.css"
 EVIDENCE_STYLE_FILE = ROOT / "site" / "evidence.css"
 ASSET_DIR = ROOT / "site" / "assets"
@@ -148,6 +150,44 @@ def validate(data: dict) -> None:
             validate_url(evidence["url"], "evidence.url")
     if leads > 1:
         fail("at most one project may be lead")
+    load_case_details(data)
+
+
+def load_case_details(data: dict) -> dict[int, dict]:
+    """Curated case narratives are independent of synchronized portfolio facts."""
+    raw = json.loads(CASE_DETAILS_FILE.read_text(encoding="utf-8"))
+    details = {int(order): detail for order, detail in raw.items()}
+    orders = {project["order"] for project in data["projects"]}
+    slugs = set()
+    for order, detail in details.items():
+        slug = detail.get("slug", "")
+        if order not in orders or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug) or slug in slugs:
+            fail(f"Invalid or duplicate case identity: {order} / {slug}")
+        slugs.add(slug)
+        for locale in ("ru", "en"):
+            localized = detail.get(locale, {})
+            for field in ("title", "description", "problem", "evidence"):
+                if not isinstance(localized.get(field), str) or not localized[field].strip():
+                    fail(f"Case {order}: missing {locale}.{field}")
+            approach = localized.get("approach")
+            if not isinstance(approach, list) or len(approach) < 2 or not all(isinstance(item, str) and item.strip() for item in approach):
+                fail(f"Case {order}: incomplete {locale}.approach")
+        related = detail.get("related", [])
+        if not isinstance(related, list) or len(set(related)) != len(related) or any(other == order or other not in details for other in related):
+            fail(f"Case {order}: invalid related case links")
+    return details
+
+
+def case_relative_path(detail: dict) -> str:
+    return f'cases/{detail["slug"]}/'
+
+
+def case_url(detail: dict, locale: str) -> str:
+    return SITE_URL + ("en/" if locale == "en" else "") + case_relative_path(detail)
+
+
+def case_alternates(detail: dict) -> dict:
+    return {"ru": case_url(detail, "ru"), "en": case_url(detail, "en"), "x-default": case_url(detail, "ru")}
 
 
 def localized_profile(data: dict, locale: str) -> dict:
@@ -181,19 +221,24 @@ def render_proof(project: dict, locale: str) -> str:
     )
 
 
-def render_card(project: dict, ui: dict, asset_prefix: str, locale: str) -> str:
+def render_card(project: dict, ui: dict, asset_prefix: str, locale: str, details: dict | None = None) -> str:
     classes = ["project-card", "featured-card"]
     if project.get("lead"):
         classes.append("featured-lead")
     cover = project["cover"].replace("./", asset_prefix, 1)
-    url = project.get("url")
+    repo_url = project.get("url")
+    detail = (details or {}).get(project["order"])
+    url = case_relative_path(detail) if detail else repo_url
     if url:
         cover_html = (
             f'<a class="project-cover" href="{esc(url)}" aria-label="{ui["aria_open"]} {esc(project["title"])}">'
             f'<img src="{esc(cover)}" alt="{esc(project["cover_alt"])}" loading="lazy" decoding="async"></a>'
         )
         title_html = f'<a href="{esc(url)}">{esc(project["title"])}</a>'
-        action_html = f'<a class="project-link" href="{esc(url)}">{ui["explore"]} <span aria-hidden="true">↗</span></a>'
+        label = ("Читать кейс" if locale == "ru" else "Read case study") if detail else ui["explore"]
+        action_html = f'<a class="project-link" href="{esc(url)}">{label} <span aria-hidden="true">→</span></a>'
+        if detail and repo_url:
+            action_html += f'<a class="project-repo-link" href="{esc(repo_url)}">GitHub ↗</a>'
     else:
         cover_html = f'<div class="project-cover static-cover"><img src="{esc(cover)}" alt="{esc(project["cover_alt"])}" loading="lazy" decoding="async"></div>'
         title_html = esc(project["title"])
@@ -206,13 +251,20 @@ def render_card(project: dict, ui: dict, asset_prefix: str, locale: str) -> str:
     )
 
 
-def render_catalog(project: dict, locale: str) -> str:
-    url = project.get("url")
-    if url:
-        title_html = f'<a href="{esc(url)}">{esc(project["title"])}</a>'
-        action_html = f'<a class="catalog-link" href="{esc(url)}">GitHub ↗</a>'
+def render_catalog(project: dict, locale: str, details: dict | None = None) -> str:
+    repo_url = project.get("url")
+    detail = (details or {}).get(project["order"])
+    url = case_relative_path(detail) if detail else repo_url
+    title_html = f'<a href="{esc(url)}">{esc(project["title"])}</a>' if url else esc(project["title"])
+    if detail:
+        label = "Читать кейс" if locale == "ru" else "Read case study"
+        action_html = f'<div class="catalog-actions"><a class="catalog-link" href="{esc(url)}">{label} →</a>'
+        if repo_url:
+            action_html += f'<a class="catalog-link project-repo-link" href="{esc(repo_url)}">GitHub ↗</a>'
+        action_html += '</div>'
+    elif repo_url:
+        action_html = f'<a class="catalog-link" href="{esc(repo_url)}">GitHub ↗</a>'
     else:
-        title_html = esc(project["title"])
         action_html = f'<span class="catalog-link catalog-demo">{esc(PROOF_ACCESS[locale][project["proof"]["access"]])}</span>'
     return (
         f'<article class="catalog-item" id="case-{project["order"]}"><div><h3>{title_html}</h3></div>'
@@ -272,10 +324,13 @@ def build_profile_markdown(data: dict, locale: str) -> str:
         ", ".join(profile["career_skills"]), "",
         "## Архитектурные кейсы" if locale == "ru" else "## Architecture cases", "",
     ]
+    details = load_case_details(data)
     for item in sorted(data["projects"], key=lambda p: p["order"]):
         project = localized_project(item, locale)
+        detail = details.get(project["order"])
+        target = case_url(detail, locale) if detail else f'{page_url}#case-{project["order"]}'
         lines.extend([
-            f'### [{project["title"]}]({page_url}#case-{project["order"]})', "",
+            f'### [{project["title"]}]({target})', "",
             project["summary"], "",
             f'{PROOF_ACCESS[locale][project["proof"]["access"]]} · {PROOF_ORIGIN[locale][project["proof"]["origin"]]}',
             ", ".join(project["tags"]), "",
@@ -291,6 +346,12 @@ def build_profile_markdown(data: dict, locale: str) -> str:
 def build_llms(data: dict) -> str:
     en = localized_profile(data, "en")
     ru = localized_profile(data, "ru")
+    details = load_case_details(data)
+    cases = []
+    for order in sorted(details):
+        detail = details[order]
+        for locale in ("ru", "en"):
+            cases.append(f'- [{detail[locale]["title"]}]({case_url(detail, locale)})')
     return "\n".join([
         f'# {en["name"]} / {ru["name"]}', "",
         f'> {en["headline"]}. {en["career_intro"]}', "",
@@ -302,22 +363,119 @@ def build_llms(data: dict) -> str:
         f'- [Profile and cases in Markdown]({SITE_URL}profile.en.md)',
         f'- [Public GitHub profile]({en["github"]})',
         "",
+        "## Architecture case studies / Архитектурные кейсы",
+        "",
+        *cases, "",
     ])
 
 
-def build_sitemap() -> str:
+def build_sitemap(data: dict) -> str:
     ns = "http://www.sitemaps.org/schemas/sitemap/0.9"
     xhtml = "http://www.w3.org/1999/xhtml"
     ET.register_namespace("", ns)
     ET.register_namespace("xhtml", xhtml)
-    urls = {"ru": SITE_URL, "en": SITE_URL + "en/", "x-default": SITE_URL}
+    pairs = [{"ru": SITE_URL, "en": SITE_URL + "en/", "x-default": SITE_URL}]
+    details = load_case_details(data)
+    pairs.extend(case_alternates(details[order]) for order in sorted(details))
     root = ET.Element(f"{{{ns}}}urlset")
-    for locale in ("ru", "en"):
-        url = ET.SubElement(root, f"{{{ns}}}url")
-        ET.SubElement(url, f"{{{ns}}}loc").text = urls[locale]
-        for lang, href in urls.items():
-            ET.SubElement(url, f"{{{xhtml}}}link", {"rel": "alternate", "hreflang": lang, "href": href})
+    for urls in pairs:
+        for locale in ("ru", "en"):
+            url = ET.SubElement(root, f"{{{ns}}}url")
+            ET.SubElement(url, f"{{{ns}}}loc").text = urls[locale]
+            for lang, href in urls.items():
+                ET.SubElement(url, f"{{{xhtml}}}link", {"rel": "alternate", "hreflang": lang, "href": href})
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+
+def build_case_html(data: dict, project: dict, detail: dict, locale: str, details: dict) -> str:
+    ui = UI[locale]
+    profile = localized_profile(data, locale)
+    project = localized_project(project, locale)
+    copy = detail[locale]
+    ru = locale == "ru"
+    urls = case_alternates(detail)
+    page_url = urls[locale]
+    alt_locale = "en" if ru else "ru"
+    alt_url = urls[alt_locale]
+    title = copy["title"]
+    description = copy["description"]
+    home = "../../"
+    asset_prefix = "../../" if ru else "../../../"
+    style_version = asset_version(STYLE_FILE)
+    evidence_style_version = asset_version(EVIDENCE_STYLE_FILE)
+    schema = {
+        "@context": "https://schema.org",
+        "@type": "Article",
+        "@id": page_url + "#case",
+        "url": page_url,
+        "mainEntityOfPage": page_url,
+        "inLanguage": locale,
+        "headline": title,
+        "description": description,
+        "author": {"@type": "Person", "@id": PERSON_ID, "name": profile["name"], "url": SITE_URL},
+        "keywords": project["tags"],
+        "isPartOf": {"@type": "WebSite", "url": SITE_URL, "name": profile["name"]},
+    }
+    cover = project.get("cover")
+    if cover:
+        schema["image"] = SITE_URL + cover.removeprefix("./")
+    if project.get("url"):
+        schema["citation"] = project["url"]
+    alternates = "".join(f'<link rel="alternate" hreflang="{lang}" href="{url}">' for lang, url in urls.items())
+    approach = "".join(f"<li>{esc(item)}</li>" for item in copy["approach"])
+    evidence_links = "".join(
+        f'<li><a href="{esc(item["url"])}">{esc(item["alt"])}</a></li>'
+        for item in project.get("evidence", [])
+    )
+    if evidence_links:
+        evidence_links = f'<ul class="case-evidence-links">{evidence_links}</ul>'
+    repo = (f'<a class="button primary" href="{esc(project["url"])}">{"Публичный репозиторий" if ru else "Public repository"} ↗</a>'
+            if project.get("url") else f'<a class="button primary" href="{home}#contact">{"Запросить демонстрацию" if ru else "Request a demonstration"}</a>')
+    related = "".join(
+        f'<li><a href="../{details[order]["slug"]}/">{esc(details[order][locale]["title"])}</a></li>'
+        for order in detail.get("related", [])
+    )
+    author_label = "Об авторе" if ru else "About the architect"
+    home_label = "Портфолио" if ru else "Portfolio"
+    related_label = "Связанные архитектурные кейсы" if ru else "Related architecture cases"
+    problem_label = "Архитектурная задача" if ru else "Architecture problem"
+    approach_label = "Архитектурные решения" if ru else "Architecture decisions"
+    evidence_label = "Результат и доказательства" if ru else "Evidence and scope"
+    cover_html = (f'<img class="case-cover" src="{asset_prefix}{esc(cover.removeprefix("./"))}" alt="{esc(project["cover_alt"])}" decoding="async">'
+                  if cover else "")
+    image = schema.get("image", profile["avatar"])
+    schema_json = json.dumps(schema, ensure_ascii=False).replace("</", "<\\/")
+    return f'''<!doctype html>
+<html lang="{locale}"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1020"><title>{esc(title)}</title>
+<meta name="description" content="{esc(description)}"><meta name="robots" content="index,follow,max-snippet:-1">
+<meta property="og:type" content="article"><meta property="og:locale" content="{ui["locale"]}">
+<meta property="og:locale:alternate" content="{UI[alt_locale]["locale"]}"><meta property="og:url" content="{page_url}">
+<meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(description)}">
+<meta property="og:image" content="{esc(image)}"><meta name="twitter:card" content="summary">
+<link rel="canonical" href="{page_url}">{alternates}
+<link rel="icon" type="image/svg+xml" href="{asset_prefix}assets/favicon.svg">
+<link rel="stylesheet" href="{asset_prefix}style.css?v={style_version}"><link rel="stylesheet" href="{asset_prefix}evidence.css?v={evidence_style_version}">
+<script type="application/ld+json">{schema_json}</script></head>
+<body><a class="skip-link" href="#content">{ui["skip"]}</a>
+<header class="site-header"><a class="brand" href="{home}" aria-label="{home_label}">DN</a>
+<div class="header-actions"><nav aria-label="{ui["aria_nav"]}"><a href="{home}#work">{home_label}</a><a href="{home}#experience">{author_label}</a><a href="{home}#contact">{ui["nav_contact"]}</a></nav>
+<a class="language-switch" href="{alt_url}" hreflang="{alt_locale}">{alt_locale.upper()}</a></div></header>
+<main id="content" class="case-page">
+<nav class="case-breadcrumb" aria-label="{home_label}"><a href="{home}">{home_label}</a><span aria-hidden="true">/</span><a href="{home}#work">{ui["nav_all"]}</a></nav>
+<article class="case-article"><header class="case-intro">
+<p class="eyebrow">{esc(project["category"])}</p><h1>{esc(title)}</h1>
+<p class="section-lead">{esc(description)}</p>
+<p class="case-byline"><a href="{home}#experience">{esc(profile["name"])}</a></p>
+{render_proof(project, locale)}<div class="tags">{render_tags(project["tags"])}</div>
+{cover_html}
+</header><section><h2>{problem_label}</h2><p>{esc(copy["problem"])}</p></section>
+<section><h2>{approach_label}</h2><ul class="case-decisions">{approach}</ul></section>
+<section><h2>{evidence_label}</h2><p>{esc(copy["evidence"])}</p>{evidence_links}<div class="actions">{repo}</div></section>
+</article><aside class="case-related"><h2>{related_label}</h2><ul>{related}</ul><a href="{home}#work">{ui["nav_all"]} →</a></aside>
+</main><footer><span>© {esc(profile["name"])}</span><a href="{home}">{home_label}</a></footer>
+</body></html>'''
 
 
 def build_html(data: dict, locale: str = "ru") -> str:
@@ -333,10 +491,11 @@ def build_html(data: dict, locale: str = "ru") -> str:
     evidence_style_version = asset_version(EVIDENCE_STYLE_FILE)
     categories = list(dict.fromkeys(p["category"] for p in projects))
     cat_nav = "".join(f'<a href="#category-{i}">{esc(c)}</a>' for i, c in enumerate(categories, 1))
-    cards = "\n".join(render_card(p, ui, asset_prefix, locale) for p in featured)
+    details = load_case_details(data)
+    cards = "\n".join(render_card(p, ui, asset_prefix, locale, details) for p in featured)
     sections = []
     for i, category in enumerate(categories, 1):
-        items = "\n".join(render_catalog(p, locale) for p in projects if p["category"] == category)
+        items = "\n".join(render_catalog(p, locale, details) for p in projects if p["category"] == category)
         sections.append(f'<section class="portfolio-section" id="category-{i}"><div class="catalog-heading"><h2>{esc(category)}</h2></div><div class="catalog-list">{items}</div></section>')
     if locale == "ru":
         focus_items = "".join(f'<li><span class="focus-index">0{i}</span><strong class="focus-title">{esc(data["focus_ru"][key]["title"])}</strong><p class="focus-detail">{esc(data["focus_ru"][key]["detail"])}</p></li>' for i, key in enumerate(data["focus"], 1))
@@ -379,17 +538,27 @@ def main() -> None:
     )
     (OUTPUT_DIR / "index.html").write_text(build_html(data, "ru"), encoding="utf-8")
     (OUTPUT_DIR / "en" / "index.html").write_text(build_html(data, "en"), encoding="utf-8")
+    details = load_case_details(data)
+    for project in data["projects"]:
+        detail = details.get(project["order"])
+        if detail is None:
+            continue
+        for locale in ("ru", "en"):
+            base = OUTPUT_DIR if locale == "ru" else OUTPUT_DIR / "en"
+            directory = base / case_relative_path(detail)
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / "index.html").write_text(build_case_html(data, project, detail, locale, details), encoding="utf-8")
     shutil.copy2(STYLE_FILE, OUTPUT_DIR / "style.css")
     shutil.copy2(EVIDENCE_STYLE_FILE, OUTPUT_DIR / "evidence.css")
     shutil.copytree(ASSET_DIR, OUTPUT_DIR / "assets")
     (OUTPUT_DIR / ".nojekyll").write_text("", encoding="utf-8")
     (OUTPUT_DIR / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n", encoding="utf-8")
-    (OUTPUT_DIR / "sitemap.xml").write_text(build_sitemap(), encoding="utf-8")
+    (OUTPUT_DIR / "sitemap.xml").write_text(build_sitemap(data), encoding="utf-8")
     (OUTPUT_DIR / "llms.txt").write_text(build_llms(data), encoding="utf-8")
     shutil.copy2(ROOT / "site" / "indexnow-key.txt", OUTPUT_DIR / "indexnow-key.txt")
     for locale in ("ru", "en"):
         (OUTPUT_DIR / f"profile.{locale}.md").write_text(build_profile_markdown(data, locale), encoding="utf-8")
-    print("Built RU default and EN alternate portfolio pages")
+    print(f"Built 2 portfolio pages and {2 * len(details)} localized case pages")
 
 
 if __name__ == "__main__":
