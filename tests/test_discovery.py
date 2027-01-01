@@ -1,4 +1,5 @@
 import importlib.util
+from xml.etree import ElementTree as ET
 import json
 import re
 import unittest
@@ -41,10 +42,69 @@ class DiscoveryTests(unittest.TestCase):
             for project in self.data["projects"]:
                 localized = site.localized_project(project, locale)
                 self.assertIn(localized["summary"], md)
-                self.assertIn(f'#case-{project["order"]}', md)
+                details = site.load_case_details(self.data)
+                if project["order"] in details:
+                    self.assertIn(site.case_url(details[project["order"]], locale), md)
+                else:
+                    self.assertIn(f'#case-{project["order"]}', md)
                 self.assertIn(site.PROOF_ORIGIN[locale][project["proof"]["origin"]], md)
                 if localized.get("url"):
                     self.assertIn(localized["url"], md)
+
+    def test_curated_cases_have_unique_localized_landing_pages(self):
+        details = site.load_case_details(self.data)
+        self.assertTrue(details)
+        self.assertTrue(set(details) <= {project["order"] for project in self.data["projects"]})
+        urls, titles, descriptions = set(), set(), set()
+        for project in self.data["projects"]:
+            if project["order"] not in details:
+                continue
+            detail = details[project["order"]]
+            for locale in ("ru", "en"):
+                page = site.build_case_html(self.data, project, detail, locale, details)
+                canonical = site.case_url(detail, locale)
+                self.assertNotIn(canonical, urls)
+                urls.add(canonical)
+                fields = detail[locale]
+                self.assertNotIn(fields["title"], titles)
+                self.assertNotIn(fields["description"], descriptions)
+                titles.add(fields["title"])
+                descriptions.add(fields["description"])
+                self.assertIn(f'<title>{site.esc(fields["title"])}</title>', page)
+                self.assertIn(f'<link rel="canonical" href="{canonical}">', page)
+                self.assertEqual(page.count("<h1>"), 1)
+                for text in (fields["problem"], fields["evidence"], *fields["approach"]):
+                    self.assertIn(site.esc(text), page)
+                for lang, href in site.case_alternates(detail).items():
+                    self.assertIn(f'hreflang="{lang}" href="{href}"', page)
+                schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page).group(1))
+                self.assertEqual(schema["@type"], "Article")
+                self.assertEqual(schema["author"]["@id"], site.PERSON_ID)
+                if project.get("url"):
+                    self.assertIn(f'href="{project["url"]}"', page)
+                    self.assertEqual(schema["citation"], project["url"])
+                else:
+                    self.assertNotIn("citation", schema)
+                for other in detail["related"]:
+                    self.assertIn(f'href="../{details[other]["slug"]}/"', page)
+                self.assertIn(f'href="{site.case_relative_path(detail)}"', site.build_html(self.data, locale))
+
+        root = ET.fromstring(site.build_sitemap(self.data))
+        ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        entries = [item.findtext("s:loc", namespaces=ns) for item in root.findall("s:url", ns)]
+        self.assertEqual(len(entries), len(set(entries)))
+        self.assertEqual(set(entries), urls | {site.SITE_URL, site.SITE_URL + "en/"})
+
+    def test_case_content_preserves_status_and_provenance(self):
+        details = site.load_case_details(self.data)
+        for locale in ("ru", "en"):
+            okp = next(p for p in self.data["projects"] if p["order"] == 41)
+            page = site.build_case_html(self.data, okp, details[41], locale, details)
+            self.assertIn("pre-alpha", page)
+            self.assertIn(site.PROOF_ORIGIN[locale][okp["proof"]["origin"]], page)
+            personal = next(p for p in self.data["projects"] if p["order"] == 42)
+            page = site.build_case_html(self.data, personal, details[42], locale, details)
+            self.assertNotIn("github.com/NesmachnyDN/career-branding", page)
 
     def test_validation_requires_both_locales(self):
         self.data["profile"]["ru"].pop("career_evidence")
