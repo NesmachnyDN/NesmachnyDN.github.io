@@ -1,0 +1,236 @@
+{
+  "10": {
+    "slug": "enterprise-architecture-development-platform",
+    "related": [14, 15, 60],
+    "ru": {
+      "title": "Проектирование корпоративной платформы разработки: TOGAF и ArchiMate",
+      "description": "Практический кейс корпоративной архитектуры: трансформация процессов разработки, capability map, AS-IS / TO-BE, модели ArchiMate и дорожная карта.",
+      "problem": "Разработка зависела от рабочих станций, тестирование было недостаточно формализовано, а развёртывание выполнялось вручную. Задача состояла не просто в выборе CI/CD-инструментов, а в изменении способностей организации, распределения ответственности и качества поставки ПО.",
+      "approach": ["Связать интересы стейкхолдеров и цели трансформации с картой бизнес-возможностей и измеримыми целевыми результатами.", "Сопоставить текущий и целевой value stream: разработка, тестирование, архитектура, автоматизированная сборка и поставка.", "Разделить целевую архитектуру на бизнес-, прикладной и технологический слои; перейти от архитектурных блоков к решениям, GAP-анализу и этапам миграции."],
+      "evidence": "Публичный репозиторий содержит модели мотивации, карту возможностей, AS-IS и TO-BE value streams, архитектурные представления и дорожную карту. Это самостоятельный выпускной проект курса TOGAF 10 (2024), а не отчёт о промышленном внедрении."
+    },
+    "en": {
+      "title": "Enterprise development platform architecture with TOGAF and ArchiMate",
+      "description": "Enterprise architecture case study on development-platform transformation, capability planning, AS-IS and TO-BE modeling, ArchiMate views and migration planning.",
+      "problem": "Workstation-dependent builds, weak testing practices and manual production deployment constrained software delivery. The objective was an enterprise transformation, not merely a CI/CD tooling replacement: capabilities, responsibilities, delivery quality and infrastructure had to change together.",
+      "approach": ["Translate stakeholder concerns and transformation goals into capability priorities and target outcomes.", "Compare baseline and target delivery value streams, including explicit architecture and testing responsibilities and automated build and delivery stages.", "Connect business, application and technology architecture views to building blocks, gap analysis and a phased migration roadmap."],
+      "evidence": "The public repository includes motivation and capability models, baseline and target value streams, architecture views and migration planning. It is an independently authored 2024 TOGAF 10 graduation project, not a production implementation report."
+    }
+  },
+  "12": {
+    "slug": "federated-platform-architecture-review",
+    "related": [13, 14, 10],
+    "ru": {
+      "title": "Архитектурное ревью распределённой платформы: control plane и автономность узлов",
+      "description": "Кейс архитектурного ревью федеративной корпоративной платформы: границы control plane, управление жизненным циклом узлов и режимы отказа.",
+      "problem": "Федеративная топология задавала центральные, региональные и изолированные узлы, но не определяла единое управление их жизненным циклом, версиями и состоянием. Административный модуль смешивал бизнес-настройки с инфраструктурной эксплуатацией.",
+      "approach": ["Развести контур управления платформой, исполнительные узлы и контуры наблюдаемости; не делать control plane обязательным маршрутом бизнес-трафика.", "Определить профили узлов, управление версиями и целевым состоянием, а также сверку после восстановления связи.", "Задать границы допустимой автономности, эксплуатационной ответственности и отказов, чтобы потеря управляющего канала не останавливала разрешённую локальную обработку."],
+      "evidence": "В репозитории представлены модель исправленной архитектуры и критерии ревью. Публичный материал синтетический и построен на паттерне реального архитектурного ревью; исходные корпоративные артефакты и фактические показатели эксплуатации не раскрываются."
+    },
+    "en": {
+      "title": "Federated platform architecture review: control plane and bounded autonomy",
+      "description": "Distributed enterprise platform architecture review covering control-plane boundaries, node lifecycle governance, reconciliation and failure isolation.",
+      "problem": "A federated topology defined central, regional and isolated nodes but did not yet explain how their lifecycle, versions and operational state would be governed. Application administration mixed business configuration with platform operations.",
+      "approach": ["Separate management, execution and observability concerns; keep business traffic independent of a mandatory control-plane hop.", "Define node profiles, desired state, lifecycle/version governance and reconciliation after reconnecting.", "Specify bounded local autonomy, ownership and failure containment so authorized processing can continue in an approved operating mode during management-channel failure."],
+      "evidence": "The repository provides the corrected architecture concept and review reasoning. This is a newly authored synthetic case based on a real review pattern; original enterprise materials and measured production outcomes are not published."
+    }
+  },
+  "13": {
+    "slug": "enterprise-iam-integration-architecture",
+    "related": [12, 14, 20],
+    "ru": {
+      "title": "Архитектура интеграции IAM и RBAC в корпоративной платформе",
+      "description": "Кейс централизованного управления доступом: корпоративный каталог, IAM/IdM, RBAC, SoD, выдача и отзыв прав, сверка и локализация отказов.",
+      "problem": "Необходимо централизованно управлять выдачей и отзывом доступа, не превращая IAM в критическую зависимость прикладной платформы. Важны разделение прав тестовых и промышленных сред, контроль конфликтов ролей и проверяемые назначения.",
+      "approach": ["Разделить управление доступом (заявка, согласование, IAM, членство в группах каталога) и прикладную авторизацию (каталог, сопоставление группы с ролью, RBAC).", "Явно описать каталог ролей, segregation of duties, аудит и reconciliation фактических назначений.", "Определить управляемый режим деградации и критерии архитектурной приёмки, в том числе проверку отзыва доступа."],
+      "evidence": "Доступны архитектурная схема control plane/runtime, модель ролей и описания проверок. Кейс анонимизирован и заново сформулирован для публичного портфолио; это не описание конкретной корпоративной IAM-инсталляции."
+    },
+    "en": {
+      "title": "Enterprise IAM integration architecture: directory groups, RBAC and access governance",
+      "description": "Centralized IAM/IdM integration case covering directory-group mapping, RBAC, provisioning and deprovisioning, segregation of duties and failure containment.",
+      "problem": "Centralized access lifecycle governance must not make IAM a critical application runtime dependency. Separate test and production access scopes, role conflicts, audit and reconciliation need explicit architectural treatment.",
+      "approach": ["Separate access governance (request, approval, IAM and directory-group membership) from runtime authorization (directory and application RBAC mapping).", "Define role catalogues, segregation-of-duties rules, audit and reconciliation of actual assignments.", "Specify controlled degradation and architecture acceptance criteria, including access revocation."],
+      "evidence": "The public repository contains control/runtime architecture, role governance and acceptance material. It is a sanitized, newly authored case, not a disclosure of a particular enterprise IAM deployment."
+    }
+  },
+  "14": {
+    "slug": "enterprise-integration-modernization",
+    "related": [12, 13, 30],
+    "ru": {
+      "title": "Модернизация корпоративной интеграции: миграция транспортной платформы и переходная архитектура",
+      "description": "Архитектурный кейс миграции унаследованного интеграционного ландшафта: AS-IS, переходная и целевая архитектура, волны, готовность и откат.",
+      "problem": "Замена общего транспортного слоя затрагивает множество независимых бизнес-систем, владельцев и окон изменений. Одновременная миграция невозможна; общие компоненты создают скрытую связанность, а фактические настройки не всегда соответствуют документации.",
+      "approach": ["Рассматривать миграцию как трансформацию портфеля взаимодействий, а не последовательную замену серверов.", "Инвентаризировать и классифицировать сценарии, спроектировать три состояния архитектуры и контролируемое сосуществование старой и новой платформ.", "Оценивать сложность и готовность отдельно, начать с пилота, планировать волны, проверку переключения и обратимый путь возврата."],
+      "evidence": "Публичный синтетический кейс содержит схемы AS-IS, переходной и целевой архитектуры, сценарии M1–M4 и правила миграционного управления. Акцент на направлении миграции, а не на единоличном авторстве общей платформы; корпоративные показатели не публикуются."
+    },
+    "en": {
+      "title": "Enterprise integration modernization: legacy messaging migration and transition architecture",
+      "description": "Architecture case on migrating a legacy enterprise integration landscape using baseline, transition and target states, controlled coexistence, readiness gates and rollback.",
+      "problem": "Replacing a shared transport layer affects multiple independent business systems, owners and change windows. Big-bang migration is impractical, shared components hide dependencies, and observed configurations may diverge from documentation.",
+      "approach": ["Treat migration as a transformation of an integration portfolio rather than infrastructure replacement.", "Inventory and classify interaction patterns; design baseline, transition and target states with governed temporary coexistence.", "Assess complexity and readiness independently, pilot the approach, and plan migration waves with cutover verification and rollback."],
+      "evidence": "The synthetic public case contains architecture views, migration scenarios M1–M4 and governance criteria. It highlights the migration workstream rather than claiming sole ownership of the overall platform; original enterprise data and results remain unpublished."
+    }
+  },
+  "15": {
+    "slug": "it-solution-selection-trade-study",
+    "related": [10, 12, 14],
+    "ru": {
+      "title": "Выбор корпоративного ИТ-решения: архитектурная оценка, TCO и Trade Study",
+      "description": "Методика выбора ИТ-платформы с отсекающими требованиями, доказательной оценкой shortlist, TCO, рисками и анализом чувствительности.",
+      "problem": "Единая взвешенная матрица способна скрыть неприемлемое ограничение, если его компенсируют баллы по несвязанным критериям. Стоимость и риск при этом могут раствориться в непрозрачном итоговом рейтинге.",
+      "approach": ["Применить обязательные некомпенсируемые требования до оценки shortlist; неизвестные доказательства не считать прохождением.", "Оценивать допустимые альтернативы по подтверждённым критериям, фиксируя источники: документацию, PoC, испытания и ограничения.", "Отдельно рассчитать TCO на общем горизонте, исходные и остаточные риски, чувствительность выбора к оценкам и весам."],
+      "evidence": "Доступны вендор-независимая методика, Excel-шаблон и заполненный синтетический пример выбора API management-платформы. Значения и названия альтернатив вымышлены; это не результаты реальной закупки."
+    },
+    "en": {
+      "title": "Enterprise IT solution selection: architecture trade study, TCO and risk",
+      "description": "Vendor-neutral IT platform selection methodology: mandatory gates, evidence-backed shortlist scoring, comparable TCO, risks and sensitivity analysis.",
+      "problem": "A single weighted score can hide a mandatory failure compensated by unrelated strengths. Cost and risk may disappear into an opaque total, making a decision difficult to defend.",
+      "approach": ["Apply non-compensatory mandatory gates before shortlist scoring; missing evidence is incomplete rather than a pass.", "Score viable alternatives using evidence such as documentation, PoCs, tests or contractual constraints.", "Keep common-horizon TCO and risk separate from suitability; test sensitivity and state recommendation conditions and gaps."],
+      "evidence": "The repository publishes a vendor-neutral methodology, reusable Excel workbook and completed synthetic API management selection example. The alternatives and numbers are fictional, not procurement results."
+    }
+  },
+  "16": {
+    "slug": "grounded-ai-enterprise-policy-assistant",
+    "related": [41, 40, 13],
+    "ru": {
+      "title": "Архитектура корпоративного RAG-помощника по регламентам с защитой данных",
+      "description": "AI-хакатонный прототип: локальный поиск нормативных документов, проверяемые ответы с источниками, policy engine и защищённое взаимодействие с LLM.",
+      "problem": "Ответы по регламентам должны опираться на конкретные фрагменты и редакции документов. Передача корпоративного контекста внешней модели создаёт отдельную границу доверия; генерация сама по себе не подтверждает факт.",
+      "approach": ["Оставить извлечение и детерминированный поиск в локальном контуре с provenance найденных фрагментов.", "Применить локальные правила преобразования чувствительных сущностей до внешнего вызова, сохранив возможность контролируемого восстановления в ответе.", "Использовать LLM для пояснения найденного материала, показывать источники и trace; предусмотреть деградацию без LLM."],
+      "evidence": "Репозиторий содержит publication-safe реализацию, синтетический демо-корпус и регрессионные проверки. Это прототип в ограниченные сроки хакатона, а не промышленный AI/ML-сервис или гарантия защиты произвольных данных."
+    },
+    "en": {
+      "title": "Grounded enterprise policy assistant: local retrieval and LLM privacy architecture",
+      "description": "AI hackathon prototype for source-grounded policy Q&A, local retrieval, policy-controlled data transformation and a bounded external LLM interface.",
+      "problem": "Answers about internal policies must be grounded in identifiable document fragments and revisions. Sending enterprise context to an external model creates a separate trust boundary; fluent generation does not establish factual correctness.",
+      "approach": ["Keep extraction and deterministic retrieval local, preserving source provenance.", "Apply local policy-controlled transformations before the model call, with controlled restoration in the answer.", "Use the LLM as an explanation layer for retrieved material; expose evidence and trace and degrade gracefully without the model."],
+      "evidence": "The public repository provides publication-safe prototype code, synthetic demo documents and regression checks. It is a time-boxed hackathon implementation, not a production AI/ML service or a guarantee of protection for arbitrary data."
+    }
+  },
+  "20": {
+    "slug": "portable-secure-file-exchange-architecture",
+    "related": [13, 30, 60],
+    "ru": {
+      "title": "Архитектура переносимого клиента защищённого файлового обмена",
+      "description": "Кроссплатформенное решение с локальным web UI, встроенным хранилищем, проверкой целостности и границей IN/OUT для внешнего транспорта.",
+      "problem": "Внешней организации нужен удобный клиент обмена файлами без прямого доступа к удалённым корпоративным web-ресурсам и без обязательной установки Java или серверной СУБД. Транспорт и прикладной workflow должны оставаться разными зонами ответственности.",
+      "approach": ["Разместить web UI на локальном loopback, использовать встроенное H2 и самодостаточную упаковку с Java runtime.", "Выделить контракт файловых каталогов IN/OUT, регистрацию целостности, аудит и проверку входящих файлов.", "Различать целостность, подлинность и транспортную безопасность. Интерфейс отсоединённой подписи отделён от внешнего транспорта и промышленного управления ключами."],
+      "evidence": "Публичная реализация на Java, Spring Boot и Vaadin включает тесты и проверку упаковок Windows/Linux. Внешний защищённый транспорт, VPN и промышленная инфраструктура ключей не реализованы в этом демонстрационном проекте."
+    },
+    "en": {
+      "title": "Portable secure file exchange client architecture with local web UI",
+      "description": "Solution architecture case: self-contained cross-platform client, embedded persistence, integrity verification and an IN/OUT filesystem contract for external transport.",
+      "problem": "An external organization needs a usable exchange client without direct access to remote enterprise web resources or mandatory system-wide Java and database installations. Application workflow and secure transportation must remain separate responsibilities.",
+      "approach": ["Use a loopback-only local web UI, embedded H2 persistence and application packaging with a bundled Java runtime.", "Define an IN/OUT filesystem integration contract, integrity registration, incoming verification and local audit.", "Separate integrity, authenticity and transport security; keep the detached-signature interface distinct from external transport and production key management."],
+      "evidence": "The public Java/Spring Boot/Vaadin implementation includes tests and Windows/Linux packaging checks. The external secure transport, VPN and production key infrastructure are explicitly outside this demo."
+    }
+  },
+  "30": {
+    "slug": "offline-first-integration-store-and-forward",
+    "related": [14, 20, 41],
+    "ru": {
+      "title": "Offline-first интеграция систем в раздельных сетевых контурах: Store-and-Forward",
+      "description": "Кейс интеграционной архитектуры для раздельных сетевых контуров: локальный снимок, каноническая модель, сверка и идемпотентная публикация.",
+      "problem": "Источник трудозатрат и система табелирования доступны из взаимоисключающих сетевых контуров. Кроме недоступности синхронного API, модели учёта различаются: источник хранит delivery и накладные активности, а получатель ожидает агрегированный результат.",
+      "approach": ["Сохранить неизменяемый локальный снимок и отделить адаптеры источника и назначения от доменной модели через anti-corruption layer.", "Выполнять локальную классификацию и сверку, преобразовывать накладные часы согласно явной политике с сохранением итогового времени.", "Показывать план публикации до записи и предотвращать дубли стабильным ключом идемпотентности и локальным журналом."],
+      "evidence": "Публичный runnable-пример использует синтетические исходные данные и демонстрационный адаптер получателя. Реальные API и сетевые контуры не подключаются; кейс показывает архитектурный подход, а не доступ к промышленным системам."
+    },
+    "en": {
+      "title": "Offline-first integration across separate network contexts: store-and-forward architecture",
+      "description": "Enterprise integration case: immutable local capture, canonical model, reconciliation, preview and idempotent publishing across mutually exclusive network contexts.",
+      "problem": "A worklog source and a destination timesheet are reachable from mutually exclusive network contexts. Beyond connectivity, their accounting semantics differ: detailed delivery and overhead activities need a governed aggregate representation.",
+      "approach": ["Persist an immutable local snapshot and isolate source and destination adapters behind an anti-corruption layer.", "Classify and reconcile locally, allocating overhead under explicit rules while preserving total recorded time.", "Preview the destination payload before publishing and prevent duplicates with a stable idempotency key and local publish ledger."],
+      "evidence": "The runnable public example uses synthetic source data and a local destination adapter. Real enterprise APIs and network environments are not connected; it demonstrates the integration pattern."
+    }
+  },
+  "40": {
+    "slug": "ai-assisted-engineering-architecture-governance",
+    "related": [41, 16, 15],
+    "ru": {
+      "title": "Архитектурно управляемая разработка с ИИ-агентами: контекст, PR и Quality Gates",
+      "description": "Шаблон AI-assisted engineering: авторитетный контекст репозитория, bounded PR, архитектурные решения, независимое ревью и проверяемые результаты.",
+      "problem": "Если агент разрабатывает на основе разрозненных чатов, контекст проекта и ограничения архитектуры теряются, а большой пакет изменений сложно проверять. Скорость генерации не означает качество или стоимость принятого результата.",
+      "approach": ["Сделать архитектуру, правила, roadmap и решения версионируемыми источниками контекста, а неопределённость архитектуры — блокером.", "Выбирать один ограниченный инкремент, сохранять контракт задачи и доказательства целевых проверок.", "Отделять реализацию от независимого ревью фактического diff; возвращать конкретные замечания в цикл исправления до принятия."],
+      "evidence": "Публичный репозиторий содержит переиспользуемый шаблон, bootstrap-проверки, workflow и примеры. Это инструмент организации инженерной работы с человеком в контуре, а не автономная система без архитектурного контроля."
+    },
+    "en": {
+      "title": "Architecture-governed AI-assisted engineering: agent context, bounded PRs and quality gates",
+      "description": "Reusable AI-assisted development workflow with authoritative repository context, architecture decisions, scoped pull requests, independent review and validation evidence.",
+      "problem": "When coding agents infer project truth from fragmented conversations, architecture constraints disappear and large diffs become difficult to review. Generation speed is not equivalent to an accepted engineering result.",
+      "approach": ["Keep architecture, governance, decisions and roadmap as versioned context; treat unresolved architecture ambiguity as a blocker.", "Select one bounded implementation increment and persist its task contract and targeted validation evidence.", "Separate implementation from independent full-diff review, remediating specific findings before acceptance."],
+      "evidence": "The public repository contains a reusable template, bootstrap checks, workflow documentation and examples. It governs human-accountable engineering work rather than promising autonomous delivery."
+    }
+  },
+  "41": {
+    "slug": "local-first-knowledge-platform-search-architecture",
+    "related": [16, 40, 30],
+    "ru": {
+      "title": "Архитектура локальной платформы знаний и поиска документов в Obsidian",
+      "description": "Кейс local-first поиска и обработки документов: индексация, provenance, проверяемые источники, SQLite и необязательная семантическая модель знаний.",
+      "problem": "В личном корпусе разнородных документов поиск, извлечение и подготовка знаний часто разнесены по инструментам. Требуются проверяемые источники, локальная обработка и управляемое состояние индекса без обязательного серверного стека.",
+      "approach": ["Разделить общие функции идентификации источников, доказательств, лексического поиска и жизненного цикла от адаптеров Obsidian и обработки документов.", "Хранить метаданные и состояние локального индекса; обеспечивать проверяемое происхождение извлечённого результата.", "Использовать независимую Knowledge Metamodel (KMM) только как необязательный семантический профиль; базовый поиск не должен зависеть от ИИ."],
+      "evidence": "Публично доступны архитектура, ADR, контракты и исходный код исследовательских компонентов. Проект в pre-alpha: публичный устанавливаемый релиз плагина пока не выпущен. Промышленная готовность не заявляется."
+    },
+    "en": {
+      "title": "Local-first knowledge platform and document search architecture for Obsidian",
+      "description": "Local-first knowledge retrieval and ingestion architecture with source provenance, SQLite storage and optional semantic profiles (KMM).",
+      "problem": "Retrieval, ingestion and knowledge review for heterogeneous local documents are often fragmented across tools. The architecture needs evidence-grounded results, local processing and governed index state without a mandatory server stack.",
+      "approach": ["Separate shared source identity, evidence, lexical retrieval and lifecycle from Obsidian adapters and document processing.", "Keep local metadata and index state explicit, preserving traceable provenance for retrieved information.", "Use the independently versioned Knowledge Metamodel (KMM) as an optional semantic profile; basic search remains independent of AI."],
+      "evidence": "The public repository exposes architecture, ADRs, contracts and research implementation components. This is pre-alpha; no public installable plugin release is shipped. Production readiness is not claimed."
+    }
+  },
+  "42": {
+    "slug": "career-operations-workflow-architecture",
+    "related": [40, 41, 15],
+    "ru": {
+      "title": "Архитектура автоматизации профессиональных и контентных процессов с ИИ",
+      "description": "Личная операционная платформа: управляемые workflow, каноническое состояние, история запусков, дедупликация, аналитика и решения человека.",
+      "problem": "Повторяемые профессиональные процессы требуют согласованного состояния, воспроизводимых запусков и контроля качества, а не набора несвязанных ручных действий. Внешние действия не должны выполняться на основании неподтверждённой ИИ-оценки.",
+      "approach": ["Разделить каноническое состояние и производное представление аналитики; сохранять историю запусков в append-only форме.", "Оркестрировать плановые и ручные workflows, контролировать дубли и проверять результаты обработки.", "Ограничивать публикацию зашифрованным представлением; оставлять решение о внешнем действии за человеком."],
+      "evidence": "Это личная рабочая система, доступная для демонстрации по запросу; репозиторий, персональные данные и внутренние операционные записи не публикуются."
+    },
+    "en": {
+      "title": "AI-assisted career operations and content workflow architecture",
+      "description": "Personal workflow automation architecture: canonical state, append-only execution history, deduplicated analytics, encrypted publication and human approval.",
+      "problem": "Recurring professional operations need consistent state, repeatable execution and reviewable outputs, not disconnected manual actions. External actions must not follow unverified AI assessments automatically.",
+      "approach": ["Separate canonical state from derived analytics and retain an append-only execution history.", "Orchestrate scheduled and ad-hoc workflows with deduplication and outcome verification.", "Limit publication to an encrypted representation and retain human approval for external actions."],
+      "evidence": "This is a personal operational system available for a demonstration on request; its repository, personal records and internal operational data are not public."
+    }
+  },
+  "50": {
+    "slug": "enterprise-architecture-repository-automation",
+    "related": [10, 40, 15],
+    "ru": {
+      "title": "Автоматизация архитектурного репозитория: метаданные, глоссарий и отчётность",
+      "description": "Java-инструментарий для архитектурных репозиториев: порт взаимодействия, идемпотентный импорт глоссария и воспроизводимые архитектурные отчёты.",
+      "problem": "Автоматизацию архитектурного репозитория трудно тестировать, когда сценарии напрямую завязаны на API вендора, конкретную установку или учётные данные. Это усложняет повторяемые проверки бизнес-логики.",
+      "approach": ["Изолировать операции репозитория за портом SilaRepositoryClient с тестовой реализацией in-memory.", "Нормализовать записи глоссария и выполнять идемпотентный upsert с отчётом об изменениях и ошибках.", "Формировать детерминированный Markdown-отчёт об элементах и отношениях, проверять сценарии на синтетических данных."],
+      "evidence": "Репозиторий включает Java-инструментарий, тесты и CI. Рабочий адаптер к промышленной установке SILA Union не входит в публичный пример; используется mock-first подход."
+    },
+    "en": {
+      "title": "Enterprise architecture repository automation: glossary import and deterministic reporting",
+      "description": "Mock-first Java toolkit for architecture repository automation, idempotent glossary import and deterministic architecture reporting.",
+      "problem": "Automation becomes hard to develop and test when use cases are directly coupled to a vendor runtime, specific repository or credentials. Business logic needs a verifiable boundary independent of connectivity.",
+      "approach": ["Isolate repository interaction behind a SilaRepositoryClient port and in-memory test double.", "Normalize glossary records and use idempotent upserts with clear update and rejection reporting.", "Generate deterministic Markdown architecture snapshots of elements and relationships and validate on synthetic data."],
+      "evidence": "The repository includes a Java toolkit, tests and CI. A real production SILA Union adapter is not included; this is a mock-first portfolio implementation."
+    }
+  },
+  "60": {
+    "slug": "local-microservice-development-platform",
+    "related": [10, 20, 14],
+    "ru": {
+      "title": "Локальная инфраструктура разработки микросервисов: PostgreSQL, Kafka и Artemis",
+      "description": "Кейс developer experience: воспроизводимое окружение Docker Compose для разработки и отладки микросервисов из IDE, профили инфраструктуры и контроль готовности.",
+      "problem": "Микросервисы требуют баз данных и брокеров даже на этапе локальной отладки. Ручное создание зависимостей замедляет разработку, а накопленное состояние мешает воспроизводить дефекты.",
+      "approach": ["Запускать инфраструктурные зависимости в Docker Compose, оставляя прикладные сервисы непосредственно в IDE для отладки.", "Использовать выборочные capability-профили PostgreSQL, Kafka и Apache Artemis, чтобы поднимать только нужные зависимости.", "Сделать сброс и старт окружения воспроизводимыми с проверкой готовности сервисов и повторным созданием тестовых БД."],
+      "evidence": "Публичный toolkit содержит локальные CLI и синтетическую конфигурацию. Это инфраструктура разработки, а не референс промышленной HA/DR-архитектуры или заявка на DevOps-роль."
+    },
+    "en": {
+      "title": "Local microservice development platform with PostgreSQL, Kafka and Artemis",
+      "description": "Developer experience architecture: reproducible Docker Compose infrastructure, capability profiles and readiness checks while services run directly from the IDE.",
+      "problem": "Microservices often depend on databases and messaging systems during local debugging. Manual setup wastes time, while stale state prevents reproducible failure investigation.",
+      "approach": ["Run infrastructure dependencies in Docker Compose while keeping application services directly accessible to IDE debugging.", "Select PostgreSQL, Kafka and Apache Artemis capability profiles to start only the required services.", "Provide a repeatable reset workflow with readiness checks and recreation of configured test databases."],
+      "evidence": "The public toolkit provides local CLI workflows and safe synthetic configuration. It is a development environment, not a production HA/DR architecture or evidence of a current DevOps role."
+    }
+  }
+}
