@@ -4,7 +4,7 @@ Source repository for the personal architecture portfolio published at https://n
 
 The root page is Russian by default and is intended as the primary permanent-employment portfolio. The English version is published at https://nesmachniy.ru/en/ and both versions provide an RU/EN switcher.
 
-The site is generated from `portfolio.json` by `scripts/build_site.py` and deployed through GitHub Actions. The Pages workflow runs only for `main` (or explicit manual dispatch): it executes regression tests, builds both localized pages, validates the generated site and publishes the `_site` artifact.
+The site is generated from `portfolio.json` by `scripts/build_site.py` and deployed through GitHub Actions. The Pages workflow validates pull requests and builds the site; only `main` (or explicit manual dispatch on `main`) uploads and deploys the `_site` artifact.
 
 ## Local validation
 
@@ -18,6 +18,21 @@ Generated `_site/` content is intentionally not committed.
 
 ## Search and AI discovery
 
+Each curated case has a standalone thematic landing page at `/cases/<slug>/`
+and `/en/cases/<slug>/` with its own title, description, self-canonical URL,
+reciprocal language links, Article markup, related-case navigation and evidence
+links. The existing homepage catalog anchors are retained. The XML sitemap,
+Markdown profiles and llms.txt include canonical case URLs.
+
+The case narratives are kept in `case-details.json`, keyed by the stable project
+order in `portfolio.json`. This intentionally keeps editorial public case content
+separate from synchronized portfolio facts. Add a unique slug and both localized
+narratives, preserving source and provenance limits, for each new case; a case
+without curated details may still appear on the homepage. Slugs should remain
+stable after publication. The detail pages reference public repositories where
+available and explicitly mark the personal live-demo case as non-public.
+
+
 Canonical site: https://nesmachniy.ru/ (RU) and https://nesmachniy.ru/en/ (EN).
 The static build emits reciprocal hreflang, a localized ProfilePage/Person JSON-LD
 with one stable person identity, an XML sitemap, robots.txt, llms.txt and bilingual
@@ -30,7 +45,9 @@ ranking guarantee. The OAuth callback remains outside the sitemap and noindex.
 After deployment, monitor indexing in Google Search Console, Bing Webmaster Tools
 and Yandex Webmaster; submit the canonical sitemap where property access exists.
 
-For changed canonical pages, after successful production deployment run
-`python scripts/notify_indexnow.py` to notify IndexNow participants. The key
+After successful production deployment the workflow runs
+`python scripts/notify_indexnow.py`, comparing the live sitemap with the deployed
+source before notifying IndexNow participants. The notification check is non-blocking
+for site availability and can be re-run manually after deployment. The key
 file is a public domain-verification token, not an account credential.
 An accepted notification requests re-crawling, but is not proof of indexing.
