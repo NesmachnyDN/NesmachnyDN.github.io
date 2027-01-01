@@ -8,6 +8,7 @@ from html import escape
 from xml.etree import ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlparse
+import build_site
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "_site"
@@ -49,7 +50,7 @@ class Collector(HTMLParser):
         if self.in_jsonld: self.jsonld += data
 
 
-def validate_page(path: Path, expected_lang: str) -> tuple[int, int]:
+def validate_page(path: Path, expected_lang: str, canonical: str, alternates: dict, case: dict | None = None) -> tuple[int, int]:
     parser = Collector()
     text = path.read_text(encoding="utf-8")
     parser.feed(text)
@@ -58,36 +59,58 @@ def validate_page(path: Path, expected_lang: str) -> tuple[int, int]:
     if not parser.description_seen: failures.append(f"{path}: missing description")
     if parser.lang != expected_lang: failures.append(f"{path}: expected lang={expected_lang}")
     origin = "https://nesmachniy.ru/"
-    canonical = origin if expected_lang == "ru" else origin + "en/"
     if parser.canonical != canonical: failures.append(f"{path}: wrong canonical")
-    if parser.alternates != {"ru": origin, "en": origin + "en/", "x-default": origin}:
+    if parser.alternates != alternates:
         failures.append(f"{path}: alternate language mismatch")
     if parser.h1_count != 1: failures.append(f"{path}: expected exactly one H1")
     if not parser.robots or "noindex" in parser.robots: failures.append(f"{path}: blocked or missing robots policy")
     try:
         schema = json.loads(parser.jsonld)
-        person = schema["mainEntity"]
-        if schema["@type"] != "ProfilePage" or schema["url"] != canonical or schema["inLanguage"] != expected_lang:
-            failures.append(f"{path}: ProfilePage metadata mismatch")
-        if person["@id"] != origin + "#person" or person["@type"] != "Person" or not person["sameAs"]:
-            failures.append(f"{path}: missing stable person identity")
-        visible_html = re.sub(r"<script\b[^>]*>.*?</script>", "", text, flags=re.DOTALL)
-        for skill in person["knowsAbout"]:
-            if escape(skill) not in visible_html: failures.append(f"{path}: invisible skill {skill}")
+        if schema["url"] != canonical or schema["inLanguage"] != expected_lang:
+            failures.append(f"{path}: structured metadata mismatch")
+        if case is None:
+            person = schema["mainEntity"]
+            if schema["@type"] != "ProfilePage" or person["@id"] != origin + "#person" or person["@type"] != "Person" or not person["sameAs"]:
+                failures.append(f"{path}: missing stable person identity")
+            visible_html = re.sub(r"<script\b[^>]*>.*?</script>", "", text, flags=re.DOTALL)
+            for skill in person["knowsAbout"]:
+                if escape(skill) not in visible_html: failures.append(f"{path}: invisible skill {skill}")
+        else:
+            if schema["@type"] != "Article" or schema["author"]["@id"] != origin + "#person" or schema["mainEntityOfPage"] != canonical:
+                failures.append(f"{path}: invalid Article identity")
+            copy = case[expected_lang]
+            if schema["headline"] != copy["title"] or schema["description"] != copy["description"]:
+                failures.append(f"{path}: case SEO mismatch")
+            visible_html = re.sub(r"<script\b[^>]*>.*?</script>", "", text, flags=re.DOTALL)
+            for field in [copy["title"], copy["problem"], copy["evidence"], *copy["approach"]]:
+                if escape(field) not in visible_html: failures.append(f"{path}: missing visible case content")
     except (ValueError, KeyError, TypeError):
-        failures.append(f"{path}: invalid profile JSON-LD")
+        failures.append(f"{path}: invalid structured data")
     for link in parser.links:
-        if link.startswith("#"):
-            if link[1:] and link[1:] not in parser.ids: failures.append(f"{path}: missing anchor {link}")
-            continue
         parsed = urlparse(link)
-        if parsed.scheme in {"https", "mailto"}: continue
-        if parsed.scheme:
-            failures.append(f"{path}: unsupported scheme {link}")
+        if parsed.scheme == "mailto": continue
+        if parsed.scheme == "https" and parsed.netloc != "nesmachniy.ru": continue
+        if parsed.scheme not in {"", "https"} or (parsed.netloc and parsed.netloc != "nesmachniy.ru"):
+            failures.append(f"{path}: unsupported link {link}")
             continue
-        target = (path.parent / parsed.path).resolve()
-        if parsed.path.endswith("/"): target = target / "index.html"
-        if parsed.path and not target.exists(): failures.append(f"{path}: missing local target {link}")
+        if parsed.scheme == "https" or parsed.path.startswith("/"):
+            target = SITE / parsed.path.lstrip("/")
+        elif not parsed.path:
+            target = path
+        else:
+            target = path.parent / parsed.path
+        target = target.resolve()
+        if target.is_dir() or parsed.path.endswith("/"):
+            target = target / "index.html"
+        if not target.is_file() or not target.is_relative_to(SITE):
+            failures.append(f"{path}: missing local target {link}")
+            continue
+        if parsed.fragment and target.suffix == ".html":
+            anchor_parser = parser if target == path.resolve() else Collector()
+            if anchor_parser is not parser:
+                anchor_parser.feed(target.read_text(encoding="utf-8"))
+            if parsed.fragment not in anchor_parser.ids:
+                failures.append(f"{path}: missing anchor {link}")
     for token in ("localhost", "127.0.0.1", "http://"):
         if token in text: failures.append(f"{path}: forbidden marker {token}")
     if failures: raise SystemExit("\n".join(failures))
@@ -98,17 +121,28 @@ def main() -> None:
     required = [SITE / "index.html", SITE / "en" / "index.html", SITE / "style.css", SITE / "evidence.css", SITE / ".nojekyll", SITE / "robots.txt", SITE / "sitemap.xml", SITE / "llms.txt", SITE / "indexnow-key.txt", SITE / "profile.ru.md", SITE / "profile.en.md", SITE / "oauth" / "avito" / "callback" / "index.html"]
     missing = [str(p.relative_to(SITE)) for p in required if not p.exists()]
     if missing: raise SystemExit(f"Missing generated files: {missing}")
-    ru = validate_page(SITE / "index.html", "ru")
-    en = validate_page(SITE / "en" / "index.html", "en")
-    origin = "https://nesmachniy.ru/"
+    origin = build_site.SITE_URL
+    data = json.loads((ROOT / "portfolio.json").read_text(encoding="utf-8"))
+    details = build_site.load_case_details(data)
+    expected_root = {"ru": origin, "en": origin + "en/", "x-default": origin}
+    ru = validate_page(SITE / "index.html", "ru", origin, expected_root)
+    en = validate_page(SITE / "en" / "index.html", "en", origin + "en/", expected_root)
+    expected_by_url = {origin: expected_root, origin + "en/": expected_root}
+    for detail in details.values():
+        alternates = build_site.case_alternates(detail)
+        for locale in ("ru", "en"):
+            canonical = alternates[locale]
+            expected_by_url[canonical] = alternates
+            path = SITE / canonical.removeprefix(origin) / "index.html"
+            validate_page(path, locale, canonical, alternates, case=detail)
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9", "x": "http://www.w3.org/1999/xhtml"}
     sitemap = ET.parse(SITE / "sitemap.xml")
     urls = sitemap.findall("s:url", ns)
-    expected = {"ru": origin, "en": origin + "en/", "x-default": origin}
-    if {u.findtext("s:loc", namespaces=ns) for u in urls} != {origin, origin + "en/"}:
-        raise SystemExit("Unexpected sitemap URLs")
+    if len(urls) != len(expected_by_url) or {u.findtext("s:loc", namespaces=ns) for u in urls} != set(expected_by_url):
+        raise SystemExit("Unexpected or duplicate sitemap URLs")
     for u in urls:
-        if {link.attrib["hreflang"]: link.attrib["href"] for link in u.findall("x:link", ns)} != expected:
+        canonical = u.findtext("s:loc", namespaces=ns)
+        if {link.attrib["hreflang"]: link.attrib["href"] for link in u.findall("x:link", ns)} != expected_by_url[canonical]:
             raise SystemExit("Invalid sitemap alternates")
     robots = (SITE / "robots.txt").read_text(encoding="utf-8")
     if "User-agent: *" not in robots or "Allow: /" not in robots or f"Sitemap: {origin}sitemap.xml" not in robots:
@@ -117,7 +151,6 @@ def main() -> None:
     if not re.fullmatch(r"[a-zA-Z0-9-]{8,128}", key):
         raise SystemExit("Invalid IndexNow public verification key")
     llms = (SITE / "llms.txt").read_text(encoding="utf-8")
-    data = json.loads((ROOT / "portfolio.json").read_text(encoding="utf-8"))
     for locale, page in (("ru", SITE / "index.html"), ("en", SITE / "en" / "index.html")):
         markdown = (SITE / f"profile.{locale}.md").read_text(encoding="utf-8")
         profile = data["profile"]["ru"] if locale == "ru" else data["profile"]
@@ -126,10 +159,18 @@ def main() -> None:
             if item not in markdown: raise SystemExit("Markdown missing career evidence")
         for project in data["projects"]:
             anchor = f'case-{project["order"]}'
-            if f'#{anchor})' not in markdown or f'id="{anchor}"' not in page.read_text(encoding="utf-8"):
+            detail = details.get(project["order"])
+            page_text = page.read_text(encoding="utf-8")
+            if f'id="{anchor}"' not in page_text:
+                raise SystemExit(f"Homepage case anchor missing: {anchor}")
+            if detail:
+                canonical = build_site.case_url(detail, locale)
+                if canonical not in markdown or canonical not in llms or f'href="{build_site.case_relative_path(detail)}"' not in page_text:
+                    raise SystemExit(f"Missing discoverable case link: {canonical}")
+            elif f'#{anchor})' not in markdown:
                 raise SystemExit(f"Markdown case link missing: {anchor}")
     callback = (SITE / "oauth" / "avito" / "callback" / "index.html").read_text(encoding="utf-8")
     if "Avito API" not in callback or "noindex,nofollow" not in callback: raise SystemExit("Avito callback page is invalid")
-    print(f"Validated RU {ru[0]} links/{ru[1]} anchors and EN {en[0]} links/{en[1]} anchors")
+    print(f"Validated RU {ru[0]} links/{ru[1]} anchors, EN {en[0]} links/{en[1]} anchors and {2 * len(details)} localized cases; sitemap: {len(expected_by_url)} URLs")
 
 if __name__ == "__main__": main()
