@@ -7,12 +7,13 @@ import json
 import re
 import shutil
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_FILE = ROOT / "portfolio.json"
 CASE_DETAILS_FILE = ROOT / "case-details.json"
+CASE_SECTION_IDS = ("context", "architecture", "tradeoffs", "validation")
 STYLE_FILE = ROOT / "site" / "style.css"
 EVIDENCE_STYLE_FILE = ROOT / "site" / "evidence.css"
 ASSET_DIR = ROOT / "site" / "assets"
@@ -157,11 +158,11 @@ def load_case_details(data: dict) -> dict[int, dict]:
     """Curated case narratives are independent of synchronized portfolio facts."""
     raw = json.loads(CASE_DETAILS_FILE.read_text(encoding="utf-8"))
     details = {int(order): detail for order, detail in raw.items()}
-    orders = {project["order"] for project in data["projects"]}
+    projects = {project["order"]: project for project in data["projects"]}
     slugs = set()
     for order, detail in details.items():
         slug = detail.get("slug", "")
-        if order not in orders or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug) or slug in slugs:
+        if order not in projects or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug) or slug in slugs:
             fail(f"Invalid or duplicate case identity: {order} / {slug}")
         slugs.add(slug)
         for locale in ("ru", "en"):
@@ -172,6 +173,43 @@ def load_case_details(data: dict) -> dict[int, dict]:
             approach = localized.get("approach")
             if not isinstance(approach, list) or len(approach) < 2 or not all(isinstance(item, str) and item.strip() for item in approach):
                 fail(f"Case {order}: incomplete {locale}.approach")
+            sections = localized.get("sections", [])
+            if not isinstance(sections, list) or [s.get("id") for s in sections] != list(CASE_SECTION_IDS):
+                fail(f"Case {order}: {locale} requires context, architecture, trade-offs and validation sections")
+            for section in sections:
+                paragraphs = section.get("paragraphs")
+                if not section.get("title", "").strip() or not isinstance(paragraphs, list) or len(paragraphs) < 2 or not all(isinstance(p, str) and p.strip() for p in paragraphs):
+                    fail(f"Case {order}: incomplete {locale}.{section['id']}")
+            diagram = localized.get("diagram", {})
+            lanes = diagram.get("lanes", [])
+            if not diagram.get("title", "").strip() or not diagram.get("caption", "").strip() or not isinstance(lanes, list) or len(lanes) < 2:
+                fail(f"Case {order}: missing {locale} architecture overview")
+            for lane in lanes:
+                nodes = lane.get("nodes", [])
+                if not lane.get("label", "").strip() or not isinstance(nodes, list) or len(nodes) < 2 or not all(isinstance(n, str) and n.strip() for n in nodes):
+                    fail(f"Case {order}: incomplete {locale} architecture lane")
+        for field in ("sources", "figures"):
+            artifacts = detail.get(field)
+            if not isinstance(artifacts, list):
+                fail(f"Case {order}: {field} must be a list")
+            paths = [item.get("path", "") for item in artifacts]
+            if len(set(paths)) != len(paths):
+                fail(f"Case {order}: duplicate {field} path")
+            for item in artifacts:
+                path = item.get("path", "")
+                # Only repo-relative files (no arbitrary external URLs or traversal).
+                if not re.fullmatch(r"[A-Za-z0-9_./-]+", path) or path.startswith("/") or any(part in {"", ".", ".."} for part in path.split("/")):
+                    fail(f"Case {order}: invalid artifact path {path!r}")
+                if not all(isinstance(item.get(lang), str) and item[lang].strip() for lang in ("ru", "en")):
+                    fail(f"Case {order}: missing localized label for {path}")
+                if field == "figures" and not path.lower().endswith((".svg", ".png", ".jpg", ".jpeg", ".webp")):
+                    fail(f"Case {order}: expected image asset for {path}")
+        repo = projects[order].get("url")
+        if repo:
+            if not re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[A-Za-z0-9_.-]+", detail.get("source_ref", "")) or not detail["sources"]:
+                fail(f"Case {order}: expected specific public repository sources")
+        elif detail["sources"] or detail["figures"] or detail.get("source_ref"):
+            fail(f"Case {order}: private demo must not expose repository artifacts")
         related = detail.get("related", [])
         if not isinstance(related, list) or len(set(related)) != len(related) or any(other == order or other not in details for other in related):
             fail(f"Case {order}: invalid related case links")
@@ -351,7 +389,7 @@ def build_llms(data: dict) -> str:
     for order in sorted(details):
         detail = details[order]
         for locale in ("ru", "en"):
-            cases.append(f'- [{detail[locale]["title"]}]({case_url(detail, locale)})')
+            cases.append(f'- [{detail[locale]["title"]}]({case_url(detail, locale)}): {detail[locale]["description"]}')
     return "\n".join([
         f'# {en["name"]} / {ru["name"]}', "",
         f'> {en["headline"]}. {en["career_intro"]}', "",
@@ -387,6 +425,55 @@ def build_sitemap(data: dict) -> str:
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
+def case_artifact_url(project: dict, detail: dict, path: str, raw: bool = False) -> str:
+    repo = project["url"].rstrip("/")
+    ref = quote(detail["source_ref"], safe="")
+    file_path = quote(path, safe="/")
+    if raw:
+        return f'https://raw.githubusercontent.com/{repo.removeprefix("https://github.com/")}/{ref}/{file_path}'
+    return f'{repo}/blob/{ref}/{file_path}'
+
+
+def render_case_diagram(diagram: dict, locale: str) -> str:
+    """Semantic, localized architecture overview; not an invented source diagram."""
+    lanes = "".join(
+        f'<div class="case-diagram-lane"><h4>{esc(lane["label"])}</h4>'
+        f'<ul>{"".join(f"<li>{esc(node)}</li>" for node in lane["nodes"])}</ul></div>'
+        for lane in diagram["lanes"]
+    )
+    return (f'<figure class="case-diagram"><h3>{esc(diagram["title"])}</h3>{lanes}'
+            f'<figcaption>{esc(diagram["caption"])}</figcaption></figure>')
+
+
+def render_case_figures(project: dict, detail: dict, locale: str) -> str:
+    label = "Архитектурные материалы из репозитория" if locale == "ru" else "Architecture artifacts from the repository"
+    original = "Открыть оригинал" if locale == "ru" else "Open original"
+    figures = []
+    for item in detail["figures"]:
+        uri = case_artifact_url(project, detail, item["path"], raw=True)
+        source = case_artifact_url(project, detail, item["path"])
+        caption = esc(item[locale])
+        figures.append(
+            f'<figure class="case-source-figure"><a href="{esc(uri)}" aria-label="{caption}">'
+            f'<img src="{esc(uri)}" alt="{caption}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>'
+            f'<figcaption>{caption} <a href="{esc(source)}">{original} ↗</a></figcaption></figure>'
+        )
+    if not figures:
+        return ""
+    return f'<div class="case-source-materials"><h3>{label}</h3><div class="case-figure-grid">{"".join(figures)}</div></div>'
+
+
+def render_case_sources(project: dict, detail: dict, locale: str) -> str:
+    if not detail["sources"]:
+        return ""
+    label = "Источники и документация" if locale == "ru" else "Sources and documentation"
+    links = "".join(
+        f'<li><a href="{esc(case_artifact_url(project, detail, item["path"]))}">{esc(item[locale])}</a></li>'
+        for item in detail["sources"]
+    )
+    return f'<h3>{label}</h3><ul class="case-source-links">{links}</ul>'
+
+
 def build_case_html(data: dict, project: dict, detail: dict, locale: str, details: dict) -> str:
     ui = UI[locale]
     profile = localized_profile(data, locale)
@@ -413,6 +500,7 @@ def build_case_html(data: dict, project: dict, detail: dict, locale: str, detail
         "headline": title,
         "description": description,
         "author": {"@type": "Person", "@id": PERSON_ID, "name": profile["name"], "url": SITE_URL},
+        "articleSection": [section["title"] for section in copy["sections"]],
         "keywords": project["tags"],
         "isPartOf": {"@type": "WebSite", "url": SITE_URL, "name": profile["name"]},
     }
@@ -423,6 +511,19 @@ def build_case_html(data: dict, project: dict, detail: dict, locale: str, detail
         schema["citation"] = project["url"]
     alternates = "".join(f'<link rel="alternate" hreflang="{lang}" href="{url}">' for lang, url in urls.items())
     approach = "".join(f"<li>{esc(item)}</li>" for item in copy["approach"])
+    sections = []
+    for section in copy["sections"]:
+        body = "".join(f"<p>{esc(paragraph)}</p>" for paragraph in section["paragraphs"])
+        if section["id"] == "context":
+            body = f'<p>{esc(copy["problem"])}</p>' + body
+        if section["id"] == "architecture":
+            body += render_case_diagram(copy["diagram"], locale)
+            body += render_case_figures(project, detail, locale)
+        if section["id"] == "tradeoffs":
+            label = "Ключевые решения" if ru else "Key decisions"
+            body += f'<h3>{label}</h3><ul class="case-decisions">{approach}</ul>'
+        sections.append(f'<section id="{section["id"]}"><h2>{esc(section["title"])}</h2>{body}</section>')
+    source_links = render_case_sources(project, detail, locale)
     evidence_links = "".join(
         f'<li><a href="{esc(item["url"])}">{esc(item["alt"])}</a></li>'
         for item in project.get("evidence", [])
@@ -438,9 +539,9 @@ def build_case_html(data: dict, project: dict, detail: dict, locale: str, detail
     author_label = "Об авторе" if ru else "About the architect"
     home_label = "Портфолио" if ru else "Portfolio"
     related_label = "Связанные архитектурные кейсы" if ru else "Related architecture cases"
-    problem_label = "Архитектурная задача" if ru else "Architecture problem"
-    approach_label = "Архитектурные решения" if ru else "Architecture decisions"
     evidence_label = "Результат и доказательства" if ru else "Evidence and scope"
+    contents_label = "Содержание кейса" if ru else "Case contents"
+    toc = "".join(f'<li><a href="#{section["id"]}">{esc(section["title"])}</a></li>' for section in copy["sections"])
     cover_html = (f'<img class="case-cover" src="{asset_prefix}{esc(cover.removeprefix("./"))}" alt="{esc(project["cover_alt"])}" decoding="async">'
                   if cover else "")
     image = schema.get("image", profile["avatar"])
@@ -470,9 +571,9 @@ def build_case_html(data: dict, project: dict, detail: dict, locale: str, detail
 <p class="case-byline"><a href="{home}#experience">{esc(profile["name"])}</a></p>
 {render_proof(project, locale)}<div class="tags">{render_tags(project["tags"])}</div>
 {cover_html}
-</header><section><h2>{problem_label}</h2><p>{esc(copy["problem"])}</p></section>
-<section><h2>{approach_label}</h2><ul class="case-decisions">{approach}</ul></section>
-<section><h2>{evidence_label}</h2><p>{esc(copy["evidence"])}</p>{evidence_links}<div class="actions">{repo}</div></section>
+</header><nav class="case-toc" aria-label="{contents_label}"><h2>{contents_label}</h2><ul>{toc}<li><a href="#evidence">{evidence_label}</a></li></ul></nav>
+{"".join(sections)}
+<section id="evidence"><h2>{evidence_label}</h2><p>{esc(copy["evidence"])}</p>{source_links}{evidence_links}<div class="actions">{repo}</div></section>
 </article><aside class="case-related"><h2>{related_label}</h2><ul>{related}</ul><a href="{home}#work">{ui["nav_all"]} →</a></aside>
 </main><footer><span>© {esc(profile["name"])}</span><a href="{home}">{home_label}</a></footer>
 </body></html>'''

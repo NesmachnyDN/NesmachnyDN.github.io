@@ -81,9 +81,20 @@ def validate_page(path: Path, expected_lang: str, canonical: str, alternates: di
             copy = case[expected_lang]
             if schema["headline"] != copy["title"] or schema["description"] != copy["description"]:
                 failures.append(f"{path}: case SEO mismatch")
+            if schema.get("articleSection") != [section["title"] for section in copy["sections"]]:
+                failures.append(f"{path}: article sections do not match visible headings")
             visible_html = re.sub(r"<script\b[^>]*>.*?</script>", "", text, flags=re.DOTALL)
-            for field in [copy["title"], copy["problem"], copy["evidence"], *copy["approach"]]:
+            expanded = [text for section in copy["sections"] for text in [section["title"], *section["paragraphs"]]]
+            diagram = copy["diagram"]
+            diagram_text = [diagram["title"], diagram["caption"], *[text for lane in diagram["lanes"] for text in [lane["label"], *lane["nodes"]]]]
+            for field in [copy["title"], copy["problem"], copy["evidence"], *copy["approach"], *expanded, *diagram_text]:
                 if escape(field) not in visible_html: failures.append(f"{path}: missing visible case content")
+            for section in copy["sections"]:
+                if section["id"] not in parser.ids or f'#{section["id"]}' not in parser.links:
+                    failures.append(f"{path}: missing navigable case section {section['id']}")
+            for figure in case["figures"]:
+                if escape(figure[expected_lang]) not in visible_html:
+                    failures.append(f"{path}: missing localized source figure caption")
     except (ValueError, KeyError, TypeError):
         failures.append(f"{path}: invalid structured data")
     for link in parser.links:

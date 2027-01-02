@@ -27,10 +27,17 @@ Markdown profiles and llms.txt include canonical case URLs.
 The case narratives are kept in `case-details.json`, keyed by the stable project
 order in `portfolio.json`. This intentionally keeps editorial public case content
 separate from synchronized portfolio facts. Add a unique slug and both localized
-narratives, preserving source and provenance limits, for each new case; a case
+narratives (context, architecture, trade-offs, validation), a localized logical
+overview, and the public repository-relative supporting sources, preserving
+source and provenance limits, for each new case; a case
 without curated details may still appear on the homepage. Slugs should remain
 stable after publication. The detail pages reference public repositories where
 available and explicitly mark the personal live-demo case as non-public.
+Source figures are rendered responsively from the referenced project's public
+image artifacts with localized captions and a link to the original. Every
+case also has a semantic HTML architecture overview, readable without
+JavaScript or image recognition. The llms.txt entries contain thematic
+descriptions. Do not copy private documents or invent project results.
 
 
 Canonical site: https://nesmachniy.ru/ (RU) and https://nesmachniy.ru/en/ (EN).
