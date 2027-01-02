@@ -106,6 +106,45 @@ class DiscoveryTests(unittest.TestCase):
             page = site.build_case_html(self.data, personal, details[42], locale, details)
             self.assertNotIn("github.com/NesmachnyDN/career-branding", page)
 
+    def test_expanded_case_content_and_source_artifacts(self):
+        details = site.load_case_details(self.data)
+        self.assertEqual(set(details), {project["order"] for project in self.data["projects"]})
+        public = 0
+        image_count = 0
+        for project in self.data["projects"]:
+            detail = details[project["order"]]
+            if project.get("url"):
+                public += 1
+                self.assertTrue(detail["sources"])
+            else:
+                self.assertEqual(detail["sources"], [])
+                self.assertEqual(detail["figures"], [])
+            image_count += len(detail["figures"])
+            for lang in ("ru", "en"):
+                copy = detail[lang]
+                page = site.build_case_html(self.data, project, detail, lang, details)
+                self.assertIn('class="case-toc"', page)
+                self.assertEqual([s["id"] for s in copy["sections"]], list(site.CASE_SECTION_IDS))
+                for section in copy["sections"]:
+                    self.assertIn(f'id="{section["id"]}"', page)
+                    for paragraph in section["paragraphs"]:
+                        self.assertIn(site.esc(paragraph), page)
+                self.assertIn('class="case-diagram"', page)
+                self.assertIn(site.esc(copy["diagram"]["caption"]), page)
+                for lane in copy["diagram"]["lanes"]:
+                    self.assertIn(site.esc(lane["label"]), page)
+                    for node in lane["nodes"]:
+                        self.assertIn(site.esc(node), page)
+                for source in detail["sources"]:
+                    self.assertIn(site.case_artifact_url(project, detail, source["path"]), page)
+                    self.assertIn(site.esc(source[lang]), page)
+                for figure in detail["figures"]:
+                    uri = site.case_artifact_url(project, detail, figure["path"], raw=True)
+                    self.assertIn(f'src="{uri}" alt="{site.esc(figure[lang])}" loading="lazy"', page)
+                self.assertIn(copy["description"], site.build_llms(self.data))
+        self.assertEqual(public, 12)
+        self.assertGreater(image_count, 0)
+
     def test_validation_requires_both_locales(self):
         self.data["profile"]["ru"].pop("career_evidence")
         with self.assertRaises(ValueError):
