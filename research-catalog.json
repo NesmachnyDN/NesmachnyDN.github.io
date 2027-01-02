@@ -1,0 +1,1360 @@
+{
+  "schema_version": 1,
+  "studies": [
+    {
+      "slug": "sqlite-fts-search-isolation",
+      "topic": "search",
+      "status": "experiment",
+      "project": "OKP",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/obsidian-knowledge-platform/blob/ff46c8c89ac679ecd6b0f0dc6bc90eb8affd78cd/docs/discovery/p0-search-results.md",
+          "ru": "Протокол P0, результаты измерений и условия воспроизведения",
+          "en": "P0 report, measurements and reproduction conditions"
+        }
+      ],
+      "ru": {
+        "title": "SQLite FTS: изоляция поискового движка от интерфейса Obsidian",
+        "description": "Сравнение прямого доступа к SQLite FTS, потоковой индексации и отдельного процесса. Измерения на синтетическом корпусе до 10 000 источников.",
+        "sections": {
+          "question": [
+            "Быстрый ответ базы данных не гарантирует отзывчивый интерфейс. При индексации или проверке целостности длительная синхронная операция может блокировать event loop приложения. Исследование OKP проверяет, даст ли вынос владения базой данных в отдельный процесс преимущество для интерактивного поиска, не меняя поисковую схему."
+          ],
+          "method": [
+            "На синтетических корпусах из 100, 1 000 и 10 000 источников сравнили прямой доступ из renderer/CLI, потоковую загрузку из renderer и отдельный Node-процесс. В варианте с IPC база SQLite FTS осталась единой, а её владельцем стал дочерний процесс. Сравнение учитывает и задержку поиска, и максимальное отставание таймера в renderer, чтобы не смешивать разные показатели.",
+            "Контроль предусматривал заранее определённые оценки результатов, проверку точных IPC-запросов и воспроизводимые синтетические данные. Выполнены 18 прямых прогонов, три потоковых и три прогона дочернего процесса."
+          ],
+          "findings": [
+            "На корпусе 10 000 источников тёплый p95 прямой выборки составил 18,28–18,96 мс, но максимальное отставание активного таймера достигало 1042,94–1119,38 мс. Потоковая сборка уменьшила расход памяти, однако максимальная задержка при перестроении достигала 761,83 мс. В отдельном процессе p95 RPC был 20,30–41,02 мс при максимальном отставании таймера renderer 0,28–16,34 мс. Выполнено 936/936 контрольных оценок и дополнительно 45/45 точных IPC-проверок.",
+            "Архитектурный вывод: изоляция ресурсоёмкой работы может улучшить интерактивность даже при дополнительной стоимости IPC. Она заслуживает оценки как отдельный показатель качества, а не только оптимизации SQL."
+          ],
+          "limits": [
+            "Измерения выполнены на синтетических наборах, а отставание таймера является прокси, не измерением реального пользовательского UI. Не подтверждены промышленная эксплуатация, производительность на рабочем Vault и переносимость абсолютных чисел на другое оборудование. Необходимо проверять восстановление процесса, согласованность поколений индекса и реальные пользовательские сценарии отдельно."
+          ]
+        },
+        "diagram": {
+          "title": "Сравниваемые контуры поиска",
+          "lanes": [
+            {
+              "label": "Прямая схема",
+              "nodes": [
+                "Renderer",
+                "SQLite FTS",
+                "Блокирующая работа"
+              ]
+            },
+            {
+              "label": "Изолированная схема",
+              "nodes": [
+                "Renderer",
+                "IPC",
+                "Node-процесс",
+                "SQLite FTS"
+              ]
+            },
+            {
+              "label": "Контроль",
+              "nodes": [
+                "Поисковые оценки",
+                "p95 запроса",
+                "Задержка таймера"
+              ]
+            }
+          ],
+          "caption": "Одна поисковая схема; меняется владелец базы и граница выполнения. Задержка RPC и задержка renderer измеряются отдельно."
+        }
+      },
+      "en": {
+        "title": "SQLite FTS: isolating the search engine from the Obsidian UI",
+        "description": "Comparison of direct SQLite FTS access, streaming indexing and a separate process, measured on synthetic corpora up to 10,000 sources.",
+        "sections": {
+          "question": [
+            "Fast database queries do not guarantee a responsive interface. During indexing or integrity checks, a long synchronous operation can block the application's event loop. This OKP study asks whether moving database ownership to a separate process improves interactive search without changing the search schema."
+          ],
+          "method": [
+            "Direct renderer/CLI access, streaming renderer ingestion and a separate Node process were compared on synthetic corpora of 100, 1,000 and 10,000 sources. In the IPC variant a single SQLite FTS database was retained, owned by the child process. Query latency and maximum renderer timer lag were measured separately.",
+            "Predeclared relevance judgments, exact IPC checks and reproducible synthetic inputs provided controls. The report records 18 direct trials, three streaming trials and three child-process trials."
+          ],
+          "findings": [
+            "At 10,000 sources the direct warm query p95 was 18.28–18.96 ms, whereas maximum active timer lag reached 1,042.94–1,119.38 ms. Streaming construction saved memory but rebuild lag still reached 761.83 ms. The child process delivered RPC p95 of 20.30–41.02 ms and renderer timer lag of 0.28–16.34 ms. All 936/936 judgments and 45/45 additional exact IPC checks passed.",
+            "Isolation can improve responsiveness despite IPC overhead. Treat responsiveness as a separate architectural quality attribute rather than optimizing SQL latency alone."
+          ],
+          "limits": [
+            "The measurements use synthetic data, and timer lag is a proxy rather than measured end-user UI latency. They do not establish production deployment, real Vault performance or hardware-independent absolute timings. Process recovery, index-generation consistency and real user interactions need separate verification."
+          ]
+        },
+        "diagram": {
+          "title": "Search execution boundaries",
+          "lanes": [
+            {
+              "label": "Direct",
+              "nodes": [
+                "Renderer",
+                "SQLite FTS",
+                "Blocking work"
+              ]
+            },
+            {
+              "label": "Isolated",
+              "nodes": [
+                "Renderer",
+                "IPC",
+                "Node process",
+                "SQLite FTS"
+              ]
+            },
+            {
+              "label": "Controls",
+              "nodes": [
+                "Search judgments",
+                "Query p95",
+                "Timer lag"
+              ]
+            }
+          ],
+          "caption": "The search schema is unchanged; ownership and execution boundaries differ. RPC latency and renderer lag are separate measurements."
+        }
+      }
+    },
+    {
+      "slug": "document-extraction-evidence",
+      "topic": "evidence",
+      "status": "experiment",
+      "project": "OKP",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/obsidian-knowledge-platform/blob/ff46c8c89ac679ecd6b0f0dc6bc90eb8affd78cd/docs/discovery/p0-extraction-evidence.md",
+          "ru": "P0: протокол извлечения, эталонные проверки и отчёт",
+          "en": "P0 extraction protocol, gold checks and report"
+        }
+      ],
+      "ru": {
+        "title": "Извлечение знаний из PDF, DOCX и Markdown с доказуемыми ссылками",
+        "description": "Исследование структурного извлечения документов и точности локаторов: 12 документов, 53 проверки ссылок на оригинал.",
+        "sections": {
+          "question": [
+            "В архитектурной базе знаний недостаточно получить обычный текст документа. Ответ должен сохранять координаты исходного фрагмента, заголовок таблицы или контекст абзаца. Иначе найденное утверждение может выглядеть убедительно, но не поддаваться проверке по оригиналу."
+          ],
+          "method": [
+            "В P0 сравнивались подходы на 12 тестовых документах: четыре закреплённых исходных образца и восемь сгенерированных. Проверяли не только извлечённый текст, но и структурные признаки и возможность обратного разрешения локатора. Для PDF использованы страницы и геометрия; для DOCX — физические элементы XML и ячейки, без вымышленной пагинации; для Markdown — координаты строк и байтов.",
+            "Запуск Docling выполнялся офлайн в облегчённой конфигурации без моделей и OCR; облегчённые Poppler и python-docx рассматривались как альтернативы на ограниченном текстовом подмножестве."
+          ],
+          "findings": [
+            "Получено 53/53 поддерживаемых эталонных локаторов, 32/32 структурных проверок и 12/12 ожидаемых исходов обработки. Сканированный PDF без OCR относится к частичному извлечению; заведомо пустой образец отдельно подтверждён как пустой. Неподдерживаемый или повреждённый файл не должен маскироваться под пустой.",
+            "Практическое следствие — хранить оригинал, физический локатор, версию извлечения и явный результат обработки. Скорость лёгкого парсера на текстовом подмножестве не доказывает эквивалентность структурному извлечению."
+          ],
+          "limits": [
+            "Это одиночный офлайн-прогон ограниченного корпуса. 53/53 относится только к зафиксированному набору поддерживаемых локаторов, а не общей точности обработки произвольных документов. OCR, крупные корпоративные корпуса, сложные макеты и дальнейшая интеграция требуют собственных испытаний."
+          ]
+        },
+        "diagram": {
+          "title": "Контракт доказательного извлечения",
+          "lanes": [
+            {
+              "label": "Оригиналы",
+              "nodes": [
+                "PDF",
+                "DOCX",
+                "Markdown"
+              ]
+            },
+            {
+              "label": "Извлечение",
+              "nodes": [
+                "Структура",
+                "Физический локатор",
+                "Статус обработки"
+              ]
+            },
+            {
+              "label": "Проверка",
+              "nodes": [
+                "Эталон",
+                "Разрешение оригинала",
+                "Сопоставление"
+              ]
+            }
+          ],
+          "caption": "Локатор должен вести к точной версии исходного фрагмента; отсутствие извлечения не эквивалентно отсутствию информации."
+        }
+      },
+      "en": {
+        "title": "Evidence-preserving extraction from PDF, DOCX and Markdown",
+        "description": "Structured extraction and source-locator accuracy on 12 test documents with 53 reference checks.",
+        "sections": {
+          "question": [
+            "Text extraction alone is insufficient for an architecture knowledge base. An answer must retain the coordinates of the original fragment, a table header or the context of a paragraph. Otherwise a persuasive assertion may be impossible to verify against its source."
+          ],
+          "method": [
+            "P0 compares approaches on 12 test documents: four pinned donor samples and eight generated fixtures. Controls cover textual content, structural signals and reverse resolution of locators. PDF uses pages and geometry; DOCX uses physical XML elements and cells without invented pagination; Markdown uses line and byte positions.",
+            "Docling ran offline in a slim, model-free configuration with no OCR. Lighter Poppler and python-docx alternatives were considered on a restricted text subset."
+          ],
+          "findings": [
+            "The report records 53/53 supported gold locators, 32/32 structural judgments and 12/12 expected processing outcomes. A scanned PDF without OCR is partial, while an independently identified blank fixture is empty. Unsupported or malformed input must not be reported as empty.",
+            "Store the original, physical locator, extraction version and explicit processing outcome. Faster lightweight parsing on a text subset does not establish equivalent structure or evidence resolution."
+          ],
+          "limits": [
+            "This is one offline run on a bounded corpus. The 53/53 figure refers only to the pinned supported locator set, not extraction accuracy on arbitrary documents. OCR, enterprise-scale corpora, complex layouts and consumer integration need separate tests."
+          ]
+        },
+        "diagram": {
+          "title": "Evidence extraction contract",
+          "lanes": [
+            {
+              "label": "Originals",
+              "nodes": [
+                "PDF",
+                "DOCX",
+                "Markdown"
+              ]
+            },
+            {
+              "label": "Extraction",
+              "nodes": [
+                "Structure",
+                "Physical locator",
+                "Outcome"
+              ]
+            },
+            {
+              "label": "Verification",
+              "nodes": [
+                "Gold fixture",
+                "Resolve original",
+                "Compare"
+              ]
+            }
+          ],
+          "caption": "A locator must identify the exact original fragment and revision. Missing extracted content is not proof of missing information."
+        }
+      }
+    },
+    {
+      "slug": "semantic-compatibility-versioning",
+      "topic": "semantics",
+      "status": "experiment",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/semantic-compatibility-53.md",
+          "ru": "KMM #53 — наблюдения и контрольные проверки совместимости",
+          "en": "KMM #53 — compatibility observations and controls"
+        }
+      ],
+      "ru": {
+        "title": "Совместимость версий метамодели: стабильные идентификаторы и смысл",
+        "description": "Эксперимент KMM о различии структурной совместимости, миграций и семантической эквивалентности архитектурных данных.",
+        "sections": {
+          "question": [
+            "При развитии корпоративной метамодели важно отличать переименование элемента от изменения его смысла. Даже успешно проверенная схема не гарантирует, что архитектурная модель означает то же самое после смены версии или направления связи."
+          ],
+          "method": [
+            "В исследовании использован ограниченный набор изменений схем и записей, исторические идентификаторы и закреплённые версии. Проверки отделяют совместимость формы данных, устойчивость ссылок и историю от смысловой оценки. Отдельно сопоставлены прямой и обратный порядок концов отношения и проверки направления предварительного преобразования."
+          ],
+          "findings": [
+            "Контроль выявил удалённое значение перечисления, новое обязательное поле, отсутствующий исторический идентификатор и изменение заявленного смысла при повторном использовании ID. Оба порядка допустимых по типам концов отношения могли пройти структурную проверку, тогда как обратные закреплённые версии для preview были отвергнуты. Изменение метки с сохранением идентификатора не стало доказательством тождества смысла.",
+            "Для архитектурных репозиториев это аргумент в пользу неизменяемых семантических идентификаторов, явных политик совместимости и отдельной проверки направления утверждения по первоисточнику."
+          ],
+          "limits": [
+            "Проверки не являются универсальным алгоритмом семантического сопоставления. Они выявляют конкретные структурные и исторические нарушения, но не подтверждают синонимы, эквивалентность отношений или правильность всех миграций. Смысловую совместимость необходимо квалифицировать независимыми примерами."
+          ]
+        },
+        "diagram": {
+          "title": "Три уровня совместимости",
+          "lanes": [
+            {
+              "label": "Форма",
+              "nodes": [
+                "Версия схемы",
+                "Структурный валидатор"
+              ]
+            },
+            {
+              "label": "История",
+              "nodes": [
+                "Стабильный ID",
+                "Историческая запись",
+                "Контроль ссылок"
+              ]
+            },
+            {
+              "label": "Смысл",
+              "nodes": [
+                "Конкретный источник",
+                "Направление утверждения",
+                "Независимое ревью"
+              ]
+            }
+          ],
+          "caption": "Успешное прохождение нижних уровней не доказывает семантическую эквивалентность."
+        }
+      },
+      "en": {
+        "title": "Metamodel version compatibility: stable identity and meaning",
+        "description": "A KMM experiment separating structural compatibility, migration and semantic equivalence in architecture data.",
+        "sections": {
+          "question": [
+            "Enterprise metamodel evolution must distinguish a renamed element from a changed meaning. Even a valid schema does not guarantee that an architecture model preserves its meaning after a version change or relationship reversal."
+          ],
+          "method": [
+            "The study uses a bounded set of schema and record modifications, historical identifiers and pinned versions. Its controls separate data shape, reference stability and history from semantic assessment. Forward and reversed endpoints are compared separately from preview-direction checks."
+          ],
+          "findings": [
+            "Controls detected a removed enum value, a new required field, a missing historical ID and reuse of an ID with changed declared meaning. Both orders of endpoints with admissible types could pass structural validation, while reversed pinned versions were rejected for preview. Renaming a label while preserving its identifier did not establish equivalence of meaning.",
+            "For architecture repositories this supports immutable semantic identities, explicit compatibility policies and separate source-grounded checks of relationship direction."
+          ],
+          "limits": [
+            "The checks are not a general semantic mapping algorithm. They detect specific structural and historical violations, not synonymy, relationship equivalence or the correctness of all migrations. Independent cases are needed to qualify semantic compatibility."
+          ]
+        },
+        "diagram": {
+          "title": "Three compatibility layers",
+          "lanes": [
+            {
+              "label": "Shape",
+              "nodes": [
+                "Schema version",
+                "Structural validator"
+              ]
+            },
+            {
+              "label": "History",
+              "nodes": [
+                "Stable ID",
+                "Historical record",
+                "Reference checks"
+              ]
+            },
+            {
+              "label": "Meaning",
+              "nodes": [
+                "Exact source",
+                "Assertion direction",
+                "Independent review"
+              ]
+            }
+          ],
+          "caption": "Passing lower layers does not establish semantic equivalence."
+        }
+      }
+    },
+    {
+      "slug": "empty-query-result-coverage",
+      "topic": "search",
+      "status": "experiment",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/derived-view-54.md",
+          "ru": "KMM #54 — контрольные сценарии производных представлений",
+          "en": "KMM #54 — derived-view control scenarios"
+        }
+      ],
+      "ru": {
+        "title": "Пустой результат поиска: полнота, актуальность и неизвестность",
+        "description": "Контрольный эксперимент с девятью сценариями, показывающий, почему пустой массив не доказывает отсутствие знаний.",
+        "sections": {
+          "question": [
+            "Пользователь архитектурного поиска задаёт вопрос об интеграции или зависимости и получает ноль результатов. Это может означать отсутствие подходящих утверждений, но также неполный индекс, неизвестный охват или устаревшие данные. Одинаковое представление массива скрывает критически разные состояния."
+          ],
+          "method": [
+            "Для девяти синтетических сценариев применены проверка JSON Schema и независимый эталон различения результатов. Пустое представление осталось одинаковым, а эталон учитывал доказанность области охвата, актуальность и состояние зависимостей. Таким образом проверяется не способность модели найти сведения, а возможность корректно интерпретировать отсутствие строк."
+          ],
+          "findings": [
+            "Все девять одинаковых пустых представлений были приемлемы для проверки схемы. Независимый эталон (9/9 сценариев) различил четыре класса: актуальное полное представление без совпадений, частичный охват, неизвестный охват и устаревшее представление.",
+            "В архитектуре поисковой системы необходимо связать результат с областью поиска, версией индекса и зависимостями. При отсутствии доказательства полноты ответ должен сохранять неопределённость вместо категоричного отрицания."
+          ],
+          "limits": [
+            "Результаты эталона не являются проверкой готовой реализации KMM или OKP. Они демонстрируют необходимость контракта, а не подтверждают его внедрение. Для продукта требуется закрепить критерии охвата, актуальности и отрицательной доказательности и проверить их на фактических запросах."
+          ]
+        },
+        "diagram": {
+          "title": "Интерпретация нулевого результата",
+          "lanes": [
+            {
+              "label": "Запрос",
+              "nodes": [
+                "Пустой список",
+                "Версия представления"
+              ]
+            },
+            {
+              "label": "Контекст",
+              "nodes": [
+                "Область охвата",
+                "Актуальность",
+                "Зависимости"
+              ]
+            },
+            {
+              "label": "Исход",
+              "nodes": [
+                "Полный без совпадений",
+                "Частичный",
+                "Неизвестный",
+                "Устаревший"
+              ]
+            }
+          ],
+          "caption": "Одинаковый массив допускает четыре доказательно различных исхода."
+        }
+      },
+      "en": {
+        "title": "Empty search results: coverage, freshness and unknowns",
+        "description": "A nine-scenario control experiment showing why an empty array is not proof that knowledge is absent.",
+        "sections": {
+          "question": [
+            "An architecture search returns zero matches for an integration or dependency. That might mean no matching statements, but also an incomplete index, unknown coverage or stale data. Identical empty arrays conceal materially different states."
+          ],
+          "method": [
+            "Nine synthetic scenarios were checked using JSON Schema and an independent reference oracle. The empty representation remained the same while the oracle accounted for proven scope, freshness and dependency state. This tests how to interpret missing rows rather than a model's ability to retrieve information."
+          ],
+          "findings": [
+            "All nine identical empty representations passed shape validation. The independent oracle distinguished four outcomes in 9/9 cases: current and complete with no matches, partial coverage, unknown coverage and stale representation.",
+            "A search architecture should bind results to query scope, index version and dependencies. Without proof of completeness, preserve uncertainty instead of stating a categorical negative."
+          ],
+          "limits": [
+            "The reference oracle is not a test of a finished KMM or OKP implementation. It demonstrates the need for a contract rather than proving adoption. Product validation must define and test coverage, freshness and negative evidence on real queries."
+          ]
+        },
+        "diagram": {
+          "title": "Interpreting zero matches",
+          "lanes": [
+            {
+              "label": "Query",
+              "nodes": [
+                "Empty list",
+                "View version"
+              ]
+            },
+            {
+              "label": "Context",
+              "nodes": [
+                "Coverage scope",
+                "Freshness",
+                "Dependencies"
+              ]
+            },
+            {
+              "label": "Outcome",
+              "nodes": [
+                "Complete, no matches",
+                "Partial",
+                "Unknown",
+                "Stale"
+              ]
+            }
+          ],
+          "caption": "One array representation permits four different evidence states."
+        }
+      }
+    },
+    {
+      "slug": "architecture-decision-dependencies",
+      "topic": "governance",
+      "status": "analysis",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/decision-dependencies-55.md",
+          "ru": "KMM #55 — анализ зависимостей решений",
+          "en": "KMM #55 — decision dependency analysis"
+        }
+      ],
+      "ru": {
+        "title": "Зависимости архитектурных решений: условия, влияние и пересмотр",
+        "description": "Модель доказательных зависимостей ADR с различением рекомендации, обязательного условия и замены решения.",
+        "sections": {
+          "question": [
+            "Связь между двумя ADR может означать рекомендацию, обязательную предпосылку или пересмотр предыдущего решения. Универсальный тип depends on не показывает, действует ли решение в конкретной области и что именно перестанет быть обоснованным при изменении исходного ADR."
+          ],
+          "method": [
+            "В синтетическом сценарии рассмотрены две точные ревизии решений A@1 и B@1, условия согласия и альтернативный вариант. Анализ использует направленные, привязанные к ревизиям утверждения; сравнивает обязательность и область применимости, а также последствия циклических зависимостей. Десять случаев сформулированы как ожидаемые результаты будущей проверки."
+          ],
+          "findings": [
+            "Граф ссылок помогает сохранить трассируемость, но сам по себе не умеет отличать зависимость-условие от консультативного влияния и не определяет, заменено ли решение в той же области. Практически полезно хранить основание выбора, область, конкретную ревизию и самостоятельный статус решения. Тогда возможен обоснованный impact analysis без автоматического вывода о недействительности всех зависимых ADR."
+          ],
+          "limits": [
+            "Это fit/gap-анализ, а не выполненная проверка десяти новых сценариев. Пять переиспользованных Node-проверок с имитацией компилятора подтверждают отдельные границы графа и пакета, но не квалифицируют семантику решений. Следующий шаг — независимые кейсы для реального процесса управления ADR."
+          ]
+        },
+        "diagram": {
+          "title": "Различные типы зависимости",
+          "lanes": [
+            {
+              "label": "Рекомендация",
+              "nodes": [
+                "ADR A@1",
+                "Влияние",
+                "ADR B@1"
+              ]
+            },
+            {
+              "label": "Условие",
+              "nodes": [
+                "ADR A@1",
+                "Обязательная предпосылка",
+                "ADR B@1"
+              ]
+            },
+            {
+              "label": "Пересмотр",
+              "nodes": [
+                "Область действия",
+                "Новая ревизия",
+                "История решения"
+              ]
+            }
+          ],
+          "caption": "Схема иллюстрирует исследуемые различия, а не утверждает наличие этих типов в текущем продукте."
+        }
+      },
+      "en": {
+        "title": "Architecture decision dependencies: conditions, influence and supersession",
+        "description": "An evidence-oriented ADR dependency analysis distinguishing advice, prerequisites and replacement decisions.",
+        "sections": {
+          "question": [
+            "A link between two ADRs may represent advice, a mandatory prerequisite or a revision of an earlier decision. A universal depends-on edge does not establish the applicable scope or what loses justification when a source ADR changes."
+          ],
+          "method": [
+            "A synthetic scenario considers exact decision revisions A@1 and B@1, consent conditions and a fallback. The analysis uses directed revision-bound assertions and examines obligation, scope and cyclic dependencies. Ten cases are frozen as expected outcomes for future testing."
+          ],
+          "findings": [
+            "A reference graph provides traceability but does not itself distinguish a prerequisite from advisory influence or establish supersession in the same scope. Preserve the rationale, scope, exact revision and independent status of a decision. This makes impact assessment possible without declaring all dependent ADRs automatically invalid."
+          ],
+          "limits": [
+            "This is a fit/gap analysis, not an execution of ten new cases. Five reused Node checks with a compiler double establish limited graph and package boundaries, not decision semantics. Independent tests in a real ADR workflow remain necessary."
+          ]
+        },
+        "diagram": {
+          "title": "Different dependency meanings",
+          "lanes": [
+            {
+              "label": "Advice",
+              "nodes": [
+                "ADR A@1",
+                "Influence",
+                "ADR B@1"
+              ]
+            },
+            {
+              "label": "Condition",
+              "nodes": [
+                "ADR A@1",
+                "Mandatory prerequisite",
+                "ADR B@1"
+              ]
+            },
+            {
+              "label": "Revision",
+              "nodes": [
+                "Applicable scope",
+                "New revision",
+                "Decision history"
+              ]
+            }
+          ],
+          "caption": "The diagram illustrates distinctions under study, not implemented product relationship types."
+        }
+      }
+    },
+    {
+      "slug": "architecture-pattern-realization",
+      "topic": "governance",
+      "status": "analysis",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/pattern-realization-56.md",
+          "ru": "KMM #56 — проектное решение, реализация и исключения",
+          "en": "KMM #56 — pattern, realization and exceptions"
+        }
+      ],
+      "ru": {
+        "title": "Архитектурные паттерны: как отличить предписание от реализации",
+        "description": "Анализ трассировки архитектурного паттерна до проектного решения, наблюдаемого факта и согласованного исключения.",
+        "sections": {
+          "question": [
+            "Наличие утверждённого паттерна ещё не означает, что информационная система его реализует. Проектная схема может описывать намерение, а эксплуатационный артефакт — фактическое состояние. Если источники смешаны, контроль архитектурного соответствия создаёт ложные заключения."
+          ],
+          "method": [
+            "В KMM разобран синтетический сценарий паттерна извлечения и обработки документов. Выделены предписание, предлагаемое решение, наблюдение и исключение; для каждого необходимы собственная область и источник. Девять ожидаемых сценариев описывают границы проверки, не предполагая реализацию или поставщика по одному только названию компонента."
+          ],
+          "findings": [
+            "Архитектурный паттерн полезно связывать с конкретной проектной реализацией и проверенным наблюдением, а исключение — с указанием области действия и основания. Наличие документированного намерения не следует объявлять подтверждённой реализацией. Анализ также выявил ограничение разбора и нерешённую атрибуцию preview; структурный PASS не снимает их."
+          ],
+          "limits": [
+            "Девять исследовательских случаев не выполнены как новые продуктовые тесты. Пять ранее выполненных проверок пакета используют имитацию компилятора и не доказывают соответствия паттерну. Предлагаемые различия требуют проверки конкретным потребителем и источниками наблюдения."
+          ]
+        },
+        "diagram": {
+          "title": "От паттерна к доказанной реализации",
+          "lanes": [
+            {
+              "label": "Предписание",
+              "nodes": [
+                "Паттерн",
+                "Требуемое свойство",
+                "Область"
+              ]
+            },
+            {
+              "label": "Проект",
+              "nodes": [
+                "Предлагаемая реализация",
+                "Обоснование"
+              ]
+            },
+            {
+              "label": "Факт",
+              "nodes": [
+                "Наблюдение",
+                "Доказательство",
+                "Исключение"
+              ]
+            }
+          ],
+          "caption": "Предписание, проектное намерение и наблюдение сохраняются отдельно."
+        }
+      },
+      "en": {
+        "title": "Architecture patterns: distinguishing prescriptions from realization",
+        "description": "Tracing a pattern to a design proposal, observed realization and a scoped exception.",
+        "sections": {
+          "question": [
+            "An approved pattern does not establish that a system implements it. A design diagram can express intent while an operational artifact shows observed state. Mixing those sources creates false architecture-conformance findings."
+          ],
+          "method": [
+            "KMM studies a synthetic document-extraction and processing pattern. Prescription, proposal, observation and exception are distinguished, each requiring its own scope and source. Nine expected-only cases define validation boundaries without inferring implementation or supplier from a component name."
+          ],
+          "findings": [
+            "Trace a pattern to a specific design realization and verified observation; attach scope and rationale to exceptions. Documented intent must not become confirmed implementation. The analysis also records a parsing limitation and unresolved preview attribution: structural success does not resolve them."
+          ],
+          "limits": [
+            "The nine research cases were not executed as new product tests. Five previously passed package checks used a compiler double and do not establish pattern conformance. Proposed distinctions require separate validation by a concrete consumer and observed sources."
+          ]
+        },
+        "diagram": {
+          "title": "From prescription to demonstrated realization",
+          "lanes": [
+            {
+              "label": "Prescription",
+              "nodes": [
+                "Pattern",
+                "Required property",
+                "Scope"
+              ]
+            },
+            {
+              "label": "Design",
+              "nodes": [
+                "Proposed realization",
+                "Rationale"
+              ]
+            },
+            {
+              "label": "Fact",
+              "nodes": [
+                "Observation",
+                "Evidence",
+                "Exception"
+              ]
+            }
+          ],
+          "caption": "Prescription, design intent and observation remain separate."
+        }
+      }
+    },
+    {
+      "slug": "structured-evidence-claims",
+      "topic": "evidence",
+      "status": "analysis",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/evidence-structure-57.md",
+          "ru": "KMM #57 — структура доказательств, таблиц и схем",
+          "en": "KMM #57 — evidence structure, tables and diagrams"
+        }
+      ],
+      "ru": {
+        "title": "Доказательная архитектурная модель: текст, таблицы и схемы",
+        "description": "Исследование связывания архитектурных утверждений с точными ревизиями и фрагментами разнородных источников.",
+        "sections": {
+          "question": [
+            "Один текстовый фрагмент может поддерживать одно архитектурное утверждение, противоречить другому либо быть недостаточным. Таблица без заголовка или схема без контекста не позволяет безопасно восстановить смысл. Для RAG и инженерной базы знаний нужен контракт доказательства, а не просто ссылка на найденный документ."
+          ],
+          "method": [
+            "Проанализированы существующие механизмы KMM для нескольких фрагментов, отношения доказательства к конкретному утверждению, оригинальных ревизий и обмена в Markdown. Синтетический пример с повторяющейся фразой Tracking API иллюстрирует неоднозначность совпадения. В сценариях учитываются контекст строки/столбца, фигуры и неполное ревью."
+          ],
+          "findings": [
+            "Наличие одного идентичного фрагмента в нескольких местах не делает его универсальным доказательством. Точное положение, версия оригинала и отношение к утверждению сохраняют значение. Если заголовок или контекст потерян, вывод следует ограничить; частичная проверка не доказывает полной квалификации.",
+            "В качестве существующей базы переиспользованы 13 прошедших проверок целостности и D05 Markdown-преобразования; они подтверждают сохранение отдельных контрактов, но не новые смысловые выводы."
+          ],
+          "limits": [
+            "Новые исследовательские сценарии не представляют собой измерение качества извлечения из произвольных таблиц и диаграмм. Необходим независимый эталон для оценки смыслового влияния структуры, а также потребитель, способный проверять конкретные координаты источника."
+          ]
+        },
+        "diagram": {
+          "title": "Связь утверждений и фрагментов",
+          "lanes": [
+            {
+              "label": "Источник",
+              "nodes": [
+                "Точная ревизия",
+                "Строка или ячейка",
+                "Контекст схемы"
+              ]
+            },
+            {
+              "label": "Доказательство",
+              "nodes": [
+                "Фрагмент",
+                "Локатор",
+                "Отношение к утверждению"
+              ]
+            },
+            {
+              "label": "Вывод",
+              "nodes": [
+                "Поддержка",
+                "Противоречие",
+                "Недостаточно данных"
+              ]
+            }
+          ],
+          "caption": "Один фрагмент может играть разную роль для разных утверждений."
+        }
+      },
+      "en": {
+        "title": "Evidence-aware architecture models: text, tables and diagrams",
+        "description": "Binding architectural claims to exact revisions and fragments of heterogeneous sources.",
+        "sections": {
+          "question": [
+            "A text fragment can support one architecture claim, contradict another or be insufficient. A table without headers or a diagram without context cannot safely establish meaning. RAG and engineering knowledge bases need an evidence contract rather than only a document link."
+          ],
+          "method": [
+            "Existing KMM mechanisms for multiple fragments, claim-relative evidence, original revisions and Markdown interchange are examined. A synthetic example with repeated Tracking API wording illustrates ambiguous matches. Scenarios consider row and column context, figure context and partial review."
+          ],
+          "findings": [
+            "Identical wording in several places is not universal proof. Exact location, source revision and its relation to a claim preserve meaning. If headers or context are lost, restrict the conclusion; partial review does not establish complete qualification.",
+            "Thirteen previously passed integrity and D05 Markdown mapping checks provide existing evidence for particular contracts, not new semantic results."
+          ],
+          "limits": [
+            "The proposed research scenarios do not measure extraction accuracy for arbitrary tables and diagrams. An independent oracle must assess semantic effects of structure, and a consumer must verify concrete source coordinates."
+          ]
+        },
+        "diagram": {
+          "title": "Claim-to-fragment traceability",
+          "lanes": [
+            {
+              "label": "Source",
+              "nodes": [
+                "Exact revision",
+                "Row or cell",
+                "Diagram context"
+              ]
+            },
+            {
+              "label": "Evidence",
+              "nodes": [
+                "Fragment",
+                "Locator",
+                "Claim-relative stance"
+              ]
+            },
+            {
+              "label": "Conclusion",
+              "nodes": [
+                "Supports",
+                "Contradicts",
+                "Insufficient"
+              ]
+            }
+          ],
+          "caption": "One fragment may play different roles for different claims."
+        }
+      }
+    },
+    {
+      "slug": "independent-semantic-evaluation",
+      "topic": "semantics",
+      "status": "analysis",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/semantic-challenge-58.md",
+          "ru": "KMM #58 — матрица независимой смысловой проверки",
+          "en": "KMM #58 — independent semantic challenge matrix"
+        }
+      ],
+      "ru": {
+        "title": "Независимая семантическая проверка моделей и ИИ-выводов",
+        "description": "Матрица испытаний для обнаружения смысловых ошибок, которые пропускают структурные валидаторы.",
+        "sections": {
+          "question": [
+            "Модель может пройти JSON Schema и проверки графа, но всё равно содержать обращённую зависимость, ошибочно объединённые идентификаторы или вывод, не поддержанный источником. Для архитектора особенно опасны выводы ИИ, которые выглядят формально корректными, но не имеют достаточного основания."
+          ],
+          "method": [
+            "В KMM предложена матрица семи категорий смысловой проверки. В качестве исходного покрытия использованы 24 заранее сформулированных сценария IAC, 24 отрицательных вектора P1 Core и предыдущие исследования. Отдельный контрастный пример меняет направление утверждения при тех же допустимых типах концов связи и том же оригинале."
+          ],
+          "findings": [
+            "Исследование разделяет инварианты структуры, историю и разрешение оригинала, контекстное сопоставление и независимую оценку обоснованности. Требуется удерживать конфликтующие ревизии, не выводить зрелость знания из успешного извлечения и не заполнять пропуски источника догадками. Предложенные пары положительных и отрицательных контролей можно применять при архитектурном ревью ИИ-выводов."
+          ],
+          "limits": [
+            "24 IAC-сценария — предзаданный oracle, а не выполненные продуктовые тесты; отрицательные векторы тоже не равнозначны семантическому приемочному набору. Работа не вводит автоматический арбитр истинности. Необходимы отдельные независимые размеченные примеры и оценка ложных утверждений конкретным потребителем."
+          ]
+        },
+        "diagram": {
+          "title": "Уровни семантической проверки",
+          "lanes": [
+            {
+              "label": "Вход",
+              "nodes": [
+                "Оригинал",
+                "Утверждение",
+                "Контрастный вариант"
+              ]
+            },
+            {
+              "label": "Контроль",
+              "nodes": [
+                "Структура",
+                "История",
+                "Смысл"
+              ]
+            },
+            {
+              "label": "Приёмка",
+              "nodes": [
+                "Независимый эталон",
+                "Неподдержанные выводы",
+                "Неопределённость"
+              ]
+            }
+          ],
+          "caption": "Структурная валидность и смысловая правильность являются различными критериями."
+        }
+      },
+      "en": {
+        "title": "Independent semantic evaluation of models and AI-generated claims",
+        "description": "A challenge matrix for detecting semantic errors that structural validators miss.",
+        "sections": {
+          "question": [
+            "A model can pass JSON Schema and graph checks yet contain a reversed dependency, an incorrect identity merge or an unsupported conclusion. Formally plausible AI-generated assertions without sufficient evidence are particularly risky in architecture review."
+          ],
+          "method": [
+            "KMM proposes a seven-category semantic challenge matrix. Its starting coverage includes 24 predeclared IAC scenarios, 24 P1 Core negative vectors and preceding research. A separate contrast case reverses an assertion with the same admissible endpoint types and original sentence."
+          ],
+          "findings": [
+            "The study distinguishes structural invariants, history and original resolution, contextual comparison and independent evaluation. Keep conflicting revisions, avoid inferring knowledge maturity from extraction success and do not fill source gaps with guesses. Proposed positive and negative contrast cases can support review of AI-generated architecture claims."
+          ],
+          "limits": [
+            "The 24 IAC scenarios form a predeclared oracle, not executed product tests; the negative vector inventory is not a semantic acceptance dataset either. No automatic truth grader is introduced. Independently labeled cases and consumer-specific false-assertion testing remain necessary."
+          ]
+        },
+        "diagram": {
+          "title": "Semantic evaluation layers",
+          "lanes": [
+            {
+              "label": "Input",
+              "nodes": [
+                "Original",
+                "Claim",
+                "Contrast case"
+              ]
+            },
+            {
+              "label": "Checks",
+              "nodes": [
+                "Structure",
+                "History",
+                "Meaning"
+              ]
+            },
+            {
+              "label": "Qualification",
+              "nodes": [
+                "Independent oracle",
+                "Unsupported claims",
+                "Uncertainty"
+              ]
+            }
+          ],
+          "caption": "Structural validity and semantic correctness are separate criteria."
+        }
+      }
+    },
+    {
+      "slug": "architecture-graph-interchange",
+      "topic": "semantics",
+      "status": "analysis",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/graph-interchange-59.md",
+          "ru": "KMM #59 — обмен графами и представлениями",
+          "en": "KMM #59 — graph and view interchange"
+        }
+      ],
+      "ru": {
+        "title": "Обмен архитектурными графами: проекции, скрытые элементы и потеря смысла",
+        "description": "Анализ различия между полной архитектурной моделью, её визуальным представлением и экспортируемой проекцией.",
+        "sections": {
+          "question": [
+            "Диаграмма показывает только часть архитектурного графа. При экспорте видимых объектов можно потерять скрытую связь, хотя её отсутствие на схеме не означает удаления из модели. Особенно важно сохранить это различие при обмене данными между инструментами моделирования."
+          ],
+          "method": [
+            "Синтетический пример содержит Customer Service, Customer API и скрытую Customer record: три сущности и два утверждения. Проверен существующий контракт D05 Markdown на уровне анализа его возможностей — утверждение reads должно сохраняться в полном документе, независимо от видимости объектов. Отдельно рассмотрена визуальная проекция, включая ограничения передачи layout."
+          ],
+          "findings": [
+            "Полный обмен данными требует сохранять идентичности, ревизии и утверждения. Экспорт только видимого набора следует маркировать как проекцию, а не использовать как авторитетную замену исходного графа. Существующее представление поддерживает утверждения, но не отдельный контракт видимости или раскладки диаграммы.",
+            "Прежние проверки (5/5 package и 13/13 integrity/mapping) переиспользованы как базовые свидетельства о механизмах, а не как подтверждение нового графического обмена."
+          ],
+          "limits": [
+            "Ожидаемые случаи G59 не были исполнены. Первые пять проверок использовали compiler double. Нужна реализация и проверка потребителем, который различает полный граф, вид и частичный экспорт и не перезаписывает отсутствующие элементы."
+          ]
+        },
+        "diagram": {
+          "title": "Модель и её представления",
+          "lanes": [
+            {
+              "label": "Полный граф",
+              "nodes": [
+                "Customer Service",
+                "Customer API",
+                "Customer record"
+              ]
+            },
+            {
+              "label": "Вид",
+              "nodes": [
+                "Customer Service",
+                "Customer API"
+              ]
+            },
+            {
+              "label": "Обмен",
+              "nodes": [
+                "Полный экспорт утверждений",
+                "Маркированная проекция"
+              ]
+            }
+          ],
+          "caption": "Скрытый Customer record и связанное утверждение остаются в исходном графе."
+        }
+      },
+      "en": {
+        "title": "Architecture graph interchange: projections, hidden elements and meaning loss",
+        "description": "Distinguishing the complete architecture model from visual views and exported projections.",
+        "sections": {
+          "question": [
+            "A diagram shows only part of an architecture graph. Exporting visible objects may omit a hidden relationship even though its absence on the diagram does not mean deletion from the model. This matters when architecture tools exchange data."
+          ],
+          "method": [
+            "A synthetic example contains Customer Service, Customer API and a hidden Customer record: three entities and two claims. The existing D05 Markdown contract is assessed for its capabilities: the reads claim must remain in a full document regardless of object visibility. A visual projection and layout-transfer limitations are considered separately."
+          ],
+          "findings": [
+            "Full interchange must retain identities, revisions and claims. A visible-only export should be marked as a projection, not treated as an authoritative replacement for the source graph. The existing representation supports claims but not a visibility or diagram layout contract.",
+            "Prior 5/5 package and 13/13 integrity/mapping checks are reused as baseline evidence for existing mechanisms, not proof of new graphical interchange."
+          ],
+          "limits": [
+            "The G59 expected cases were not executed. The first five checks used a compiler double. A concrete consumer must demonstrate separation of full graph, view and partial export without overwriting omitted elements."
+          ]
+        },
+        "diagram": {
+          "title": "Model and its representations",
+          "lanes": [
+            {
+              "label": "Complete graph",
+              "nodes": [
+                "Customer Service",
+                "Customer API",
+                "Customer record"
+              ]
+            },
+            {
+              "label": "View",
+              "nodes": [
+                "Customer Service",
+                "Customer API"
+              ]
+            },
+            {
+              "label": "Interchange",
+              "nodes": [
+                "Full claim export",
+                "Labeled projection"
+              ]
+            }
+          ],
+          "caption": "The hidden Customer record and its associated claim remain part of the original graph."
+        }
+      }
+    },
+    {
+      "slug": "architecture-knowledge-conflict-triage",
+      "topic": "governance",
+      "status": "analysis",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/conflict-triage-60.md",
+          "ru": "KMM #60 — исследовательские сценарии конфликтов",
+          "en": "KMM #60 — knowledge conflict triage scenarios"
+        }
+      ],
+      "ru": {
+        "title": "Конфликты архитектурных знаний: контекст, версии и область действия",
+        "description": "Анализ причин кажущихся противоречий в архитектурном репозитории и правил осторожного сравнения источников.",
+        "sections": {
+          "question": [
+            "Два документа могут содержать разные утверждения об одном приложении. Однако они могут описывать разные контуры размещения, непересекающиеся периоды, проектное и фактическое состояние либо разные сущности с одинаковым названием. Стратегия «последний документ всегда прав» создаёт риск потери исторических и контекстных данных."
+          ],
+          "method": [
+            "Исследование KMM определяет 12 ожидаемых сценариев для сравнения утверждений. Контекст включает область, период действительности, ревизии, статус planned/active и источник. Различены действительное противоречие с пересечением областей, несовпадение контекстов и неразрешённое тождество сущностей."
+          ],
+          "findings": [
+            "Текущая основа графа способна сохранять неизменяемые ревизии и отношение доказательства к утверждению, но это не механизм семантического разрешения конфликтов. Сопоставление должно сначала установить идентичность, область, временную сопоставимость и достаточность доказательств. При недостаточных сведениях полезнее вывести конфликт на рассмотрение, чем автоматически объединить сущности или выбрать последнюю запись.",
+            "Такой подход применим при сверке ADR, схем размещения, каталогов интеграций и результатов архитектурного поиска."
+          ],
+          "limits": [
+            "Двенадцать сценариев — ожидаемое поведение, не выполненная приемка. Переиспользованы 13 прежних проверок Core и mapping, не доказывающих алгоритм разрешения смысловых конфликтов. Выводы требуют независимого эталона и конкретного процесса review."
+          ]
+        },
+        "diagram": {
+          "title": "Проверка сопоставимости перед конфликтом",
+          "lanes": [
+            {
+              "label": "Исходные утверждения",
+              "nodes": [
+                "Ревизия A",
+                "Ревизия B"
+              ]
+            },
+            {
+              "label": "Сопоставление",
+              "nodes": [
+                "Идентичность",
+                "Область",
+                "Период",
+                "Статус"
+              ]
+            },
+            {
+              "label": "Диспозиция",
+              "nodes": [
+                "Противоречие",
+                "Разные контексты",
+                "Неизвестно"
+              ]
+            }
+          ],
+          "caption": "Различие утверждений не обязательно является конфликтом."
+        }
+      },
+      "en": {
+        "title": "Architecture knowledge conflicts: context, revisions and applicable scope",
+        "description": "Why apparent contradictions arise in architecture repositories and how to compare sources cautiously.",
+        "sections": {
+          "question": [
+            "Two documents can make different claims about an application yet concern different deployment environments, non-overlapping periods, planned versus observed state or distinct entities with the same name. Latest-document-wins risks losing historical and contextual evidence."
+          ],
+          "method": [
+            "KMM defines 12 expected cases for claim comparison. Context includes scope, validity period, revision, planned/active status and source. The analysis distinguishes actual contradiction within overlapping scope, different contexts and unresolved identity."
+          ],
+          "findings": [
+            "The existing graph substrate preserves immutable revisions and claim-relative evidence but does not adjudicate semantic conflicts. Compare identity, scope, temporal comparability and evidence sufficiency before deciding that claims conflict. With incomplete information, escalate for review rather than merging identities or selecting the latest record automatically.",
+            "This approach is applicable to ADR reconciliation, deployment diagrams, integration catalogs and architecture search results."
+          ],
+          "limits": [
+            "The twelve scenarios describe expected behavior, not executed acceptance. Thirteen reused Core and mapping checks do not establish semantic conflict adjudication. An independent oracle and a defined review workflow are required."
+          ]
+        },
+        "diagram": {
+          "title": "Comparability before conflict",
+          "lanes": [
+            {
+              "label": "Original claims",
+              "nodes": [
+                "Revision A",
+                "Revision B"
+              ]
+            },
+            {
+              "label": "Comparison",
+              "nodes": [
+                "Identity",
+                "Scope",
+                "Period",
+                "Status"
+              ]
+            },
+            {
+              "label": "Disposition",
+              "nodes": [
+                "Contradiction",
+                "Different contexts",
+                "Unknown"
+              ]
+            }
+          ],
+          "caption": "Different assertions are not necessarily contradictory."
+        }
+      }
+    },
+    {
+      "slug": "cross-domain-metamodel-composition",
+      "topic": "semantics",
+      "status": "prototype",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/composition-61.md",
+          "ru": "KMM #61 — прототип композиции и фактически выполненные проверки",
+          "en": "KMM #61 — composition prototype and executed checks"
+        },
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/profile-coverage-61.md",
+          "ru": "KMM #61 — предварительный fit/gap-анализ профилей",
+          "en": "KMM #61 — earlier profile fit/gap analysis"
+        }
+      ],
+      "ru": {
+        "title": "Композиция бизнес-, прикладного и технологического профилей метамодели",
+        "description": "Проверенный синтетический прототип композиции трёх доменных профилей с LinkML, закреплёнными версиями и явными междоменными связями.",
+        "sections": {
+          "question": [
+            "Корпоративная архитектура требует связывать бизнес-процесс, реализующее приложение и инфраструктуру, не заставляя все домены использовать одну монолитную модель. При композиции независимо развиваемых метамоделей нужно избежать объединения разных понятий по одинаковым именам и недоказанных связей между объектами."
+          ],
+          "method": [
+            "Сценарий заявки на закупку использует три профиля: Business 1.0.0 (Process, Validation), Application 1.1.0 (Application, Api, Data), Technology 2.0.0 (Deployment, Security). Явные отношения связывают проверку процесса с приложением, приложение — с API, API — с данными, а приложение — с целевым размещением. LinkML SchemaView участвует в build-time композиции; манифесты и члены пакета закреплены, декларации объединяются по точным идентификаторам.",
+            "Составной профиль подаётся в существующий типизированный Core; проверяются декларации, граф, история и разрешение оригинала. Простое членство объектов в профиле не порождает отношения."
+          ],
+          "findings": [
+            "Выполнена отдельная проверка прототипа с реальным валидатором (четыре Node subtests прошли), а также регрессия: 38/38 architecture, 7/7 graph, 2/2 mapping и 22/22 preview. Проверки охватывают как позитивное составление, так и отказы при недопустимых декларациях, версиях и нарушении истории. Порядок композиции не должен менять результат; конфликт идентификаторов не разрешается по имени.",
+            "Подход позволяет обособить управление доменными словарями и при этом проверять междоменные утверждения заранее заданными правилами."
+          ],
+          "limits": [
+            "Это ограниченный синтетический прототип, не выпущенный нормативный профиль и не промышленная интеграция доменных моделей. Открытая фаза P1 не закрывается этими результатами. Реальное применение требует управляемых деклараций, правил полномочий, независимого согласования семантики и проверки потребителем."
+          ]
+        },
+        "diagram": {
+          "title": "Композиция доменных профилей",
+          "lanes": [
+            {
+              "label": "Домен A",
+              "nodes": [
+                "Process",
+                "Validation"
+              ]
+            },
+            {
+              "label": "Домен B",
+              "nodes": [
+                "Application",
+                "API",
+                "Data"
+              ]
+            },
+            {
+              "label": "Домен C",
+              "nodes": [
+                "Deployment",
+                "Security"
+              ]
+            },
+            {
+              "label": "Составной контур",
+              "nodes": [
+                "Закреплённые декларации",
+                "Typed Core",
+                "Граф и история",
+                "Оригинал"
+              ]
+            }
+          ],
+          "caption": "Доменные декларации объединяются на этапе сборки, отношения являются явными утверждениями, а не следствием членства."
+        }
+      },
+      "en": {
+        "title": "Composing business, application and technology metamodel profiles",
+        "description": "A tested synthetic prototype composing three domain profiles with LinkML, pinned versions and explicit cross-domain relationships.",
+        "sections": {
+          "question": [
+            "Enterprise architecture must connect business processes, implementing applications and infrastructure without forcing every domain into a monolithic model. Composing independently evolved metamodels must avoid merging different concepts by label or inventing relationships between records."
+          ],
+          "method": [
+            "A purchase-request scenario uses Business 1.0.0 (Process, Validation), Application 1.1.0 (Application, Api, Data) and Technology 2.0.0 (Deployment, Security). Explicit relationships connect process validation to the application, the application to its API, the API to data and the application to target placement. LinkML SchemaView participates in build-time composition; manifests and package members are pinned and declarations are combined by exact identity.",
+            "A composite profile feeds the existing typed Core, checking declarations, graph, history and original resolution. Membership alone does not generate relationships."
+          ],
+          "findings": [
+            "The prototype ran four Node subtests with a real validator, all passing; regressions passed 38/38 architecture, 7/7 graph, 2/2 mapping and 22/22 preview. Checks address positive composition and rejection of invalid declarations, versions and history mutation. Ordering must not change the composition output; identity conflicts are not resolved by label.",
+            "This approach separates governance of domain vocabularies while enabling cross-domain assertions to be checked against declared constraints."
+          ],
+          "limits": [
+            "This bounded synthetic prototype is neither a released normative profile nor production integration of domain models. It does not close P1. Actual adoption requires governed declarations, authority rules, independent semantic agreement and consumer verification."
+          ]
+        },
+        "diagram": {
+          "title": "Domain profile composition",
+          "lanes": [
+            {
+              "label": "Domain A",
+              "nodes": [
+                "Process",
+                "Validation"
+              ]
+            },
+            {
+              "label": "Domain B",
+              "nodes": [
+                "Application",
+                "API",
+                "Data"
+              ]
+            },
+            {
+              "label": "Domain C",
+              "nodes": [
+                "Deployment",
+                "Security"
+              ]
+            },
+            {
+              "label": "Composite",
+              "nodes": [
+                "Pinned declarations",
+                "Typed Core",
+                "Graph and history",
+                "Original"
+              ]
+            }
+          ],
+          "caption": "Domain declarations combine at build time; relationships are explicit claims rather than inferred memberships."
+        }
+      }
+    },
+    {
+      "slug": "semantic-model-evolution-mappings",
+      "topic": "semantics",
+      "status": "analysis",
+      "project": "KMM",
+      "published": "2027-01-02",
+      "sources": [
+        {
+          "url": "https://github.com/NesmachnyDN/knowledge-metamodel/blob/1c32e657ef6ee928f3bfb47c40077fc73df87e75/docs/discovery/semantic-evolution-62.md",
+          "ru": "KMM #62 — исследование предложений по семантической эволюции",
+          "en": "KMM #62 — semantic evolution and mapping proposals"
+        }
+      ],
+      "ru": {
+        "title": "Эволюция семантических моделей: предложения сопоставлений без автоматической подмены смысла",
+        "description": "Исследование безопасного изменения понятий и межмодельных mapping при неоднозначной терминологии.",
+        "sections": {
+          "question": [
+            "В разных архитектурных словарях одно слово endpoint может означать публичный API или адрес серверной точки. Частота употребления, сходство текстов или уверенность ИИ не доказывают тождество понятий. Автоматическая замена mapping способна изменить смысл исторических записей и результатов поиска."
+          ],
+          "method": [
+            "Рассмотрена гипотетическая действующая карта M и кандидат C. Анализ различает обнаружение потенциального соответствия и его нормативное утверждение. В десяти ожидаемых исследовательских случаях предложено проверять независимые положительные и отрицательные примеры, точные версии терминов и наличие достаточного источника; кандидат сохраняется отдельно от принятого соответствия."
+          ],
+          "findings": [
+            "Сигнал сходства может быть входом процесса управления изменениями, но не его решением. Полезно хранить версионируемое предложение, основание, область применимости, оценку совместимости и результат экспертного рассмотрения. Старая ревизия не должна переписываться при принятии нового mapping.",
+            "Это даёт управляемый механизм развития метамодели и возможность проверять последствия миграции, не подменяя факт рекомендацией."
+          ],
+          "limits": [
+            "Десять случаев не выполнены как продуктовые эксперименты; не доказано повышение качества автоматических сопоставлений. Новые mappings и экспериментальные алгоритмы требуют выделенного эталона, независимого предметного review и оценки влияния на потребителей. Не предусмотрено автоматическое переписывание записей."
+          ]
+        },
+        "diagram": {
+          "title": "Управление предложением mapping",
+          "lanes": [
+            {
+              "label": "Сигнал",
+              "nodes": [
+                "Текущая карта M",
+                "Кандидат C"
+              ]
+            },
+            {
+              "label": "Оценка",
+              "nodes": [
+                "Независимые примеры",
+                "Контекст",
+                "Совместимость"
+              ]
+            },
+            {
+              "label": "Решение",
+              "nodes": [
+                "Принять новую версию",
+                "Отложить",
+                "Отклонить"
+              ]
+            }
+          ],
+          "caption": "Предложение не изменяет принятую карту и исторические данные до отдельного решения."
+        }
+      },
+      "en": {
+        "title": "Semantic model evolution: proposing mappings without silently changing meaning",
+        "description": "Safe evolution of concepts and cross-model mappings under ambiguous terminology.",
+        "sections": {
+          "question": [
+            "Across architecture vocabularies endpoint might mean a public API or a server address. Usage frequency, text similarity or AI confidence do not prove conceptual identity. An automatic mapping replacement can change the meaning of historical data and search results."
+          ],
+          "method": [
+            "The study considers a hypothetical current mapping M and candidate C. Discovering a possible correspondence is separated from endorsing it normatively. Ten expected research cases propose independent positive and negative controls, exact concept versions and sufficient sources; the candidate remains distinct from the accepted mapping."
+          ],
+          "findings": [
+            "A similarity signal can trigger change governance but cannot decide the outcome. Record a versioned proposal, rationale, scope, compatibility assessment and expert review result. Historical revisions must not be rewritten when another mapping is accepted.",
+            "This provides a governed mechanism for metamodel evolution and impact assessment without presenting recommendations as facts."
+          ],
+          "limits": [
+            "The ten cases were not executed as product experiments and do not demonstrate improved automatic alignment. New mappings and experimental algorithms need a dedicated oracle, independent domain review and consumer impact assessment. No automatic record rewriting is proposed."
+          ]
+        },
+        "diagram": {
+          "title": "Governed mapping proposal",
+          "lanes": [
+            {
+              "label": "Signal",
+              "nodes": [
+                "Current mapping M",
+                "Candidate C"
+              ]
+            },
+            {
+              "label": "Assessment",
+              "nodes": [
+                "Independent examples",
+                "Context",
+                "Compatibility"
+              ]
+            },
+            {
+              "label": "Decision",
+              "nodes": [
+                "Accept new version",
+                "Defer",
+                "Reject"
+              ]
+            }
+          ],
+          "caption": "The proposal does not change accepted mappings or historical records before a separate decision."
+        }
+      }
+    }
+  ]
+}
