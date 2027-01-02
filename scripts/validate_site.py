@@ -81,6 +81,8 @@ def validate_page(path: Path, expected_lang: str, canonical: str, alternates: di
                 fields += paragraphs
                 if k not in parser.ids or f"#{k}" not in parser.links:
                     failures.append(f"{path}: research section not navigable: {k}")
+            for table in copy.get("tables",{}).values():
+                fields += table["headers"] + [cell for row in table["rows"] for cell in row]
             for lane in copy["diagram"]["lanes"]:
                 fields += [lane["label"], *lane["nodes"]]
             for field in fields:
@@ -223,3 +225,4 @@ def main() -> None:
     print(f"Validated RU {ru[0]} links/{ru[1]} anchors, EN {en[0]} links/{en[1]} anchors and {2 * len(details)} localized cases and {2 * sum(1 for _ in research_site.page_specs(catalog))} research pages; sitemap: {len(expected_by_url)} URLs")
 
 if __name__ == "__main__": main()
+

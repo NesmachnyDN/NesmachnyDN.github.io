@@ -11,3 +11,11 @@
 .research-meta{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;color:var(--muted);font-size:.78rem;margin-bottom:.3rem}.research-status{padding:.3rem .6rem;border:1px solid var(--line-strong);border-radius:999px;color:var(--muted);font-weight:650}.status-experiment,.status-prototype{color:var(--accent-strong)}
 .research-pagination{margin-top:1.6rem}.research-pagination a{min-width:2.5rem;text-align:center}
 @media(max-width:720px){.research-archive{padding:1.5rem 1rem 3rem}.research-grid{grid-template-columns:1fr}.research-card{padding:1.2rem}.research-cta{flex-direction:column;align-items:flex-start;padding:1.25rem}.research-filters{gap:.4rem}}
+
+
+/* Accessible result tables in standalone research articles. */
+.research-table-wrap{overflow-x:auto;margin:1.25rem 0 1.5rem;border:1px solid var(--border,#34445c);border-radius:8px}
+.research-table{border-collapse:collapse;width:100%;font-size:.94rem;line-height:1.55}
+.research-table th,.research-table td{text-align:left;vertical-align:top;padding:.8rem;border-bottom:1px solid var(--border,#34445c);min-width:85px}
+.research-table th{background:rgba(127,167,210,.13);font-weight:650}
+.research-table tr:last-child td{border-bottom:0}

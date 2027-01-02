@@ -23,11 +23,14 @@ STATUS = {
 }
 PROJECTS = {"OKP": "obsidian-knowledge-platform", "KMM": "knowledge-metamodel", "LAB": "architecture-research-lab"}
 SECTIONS = {
-    "question": {"ru": "Проблема и исследовательский вопрос", "en": "Problem and research question"},
-    "method": {"ru": "Архитектура и метод исследования", "en": "Architecture and research method"},
-    "findings": {"ru": "Результаты и практическое применение", "en": "Findings and practical implications"},
-    "limits": {"ru": "Ограничения и дальнейшая проверка", "en": "Limitations and further validation"},
+    "problem": {"ru": "Практическая проблема", "en": "Practical problem"},
+    "question": {"ru": "Вопрос исследования и сценарий", "en": "Research question and scenario"},
+    "method": {"ru": "Как проводилось исследование", "en": "How the research was conducted"},
+    "findings": {"ru": "Что удалось установить", "en": "What the research established"},
+    "application": {"ru": "Как применять результат", "en": "How to apply the result"},
+    "limits": {"ru": "Границы применимости", "en": "Limits"},
 }
+PROJECT_JARGON = re.compile(r"\b(?:OKP|KMM|IAC-[0-9]+|KAC-[0-9]+)\b",re.I)
 LOCALES = ("ru", "en")
 
 def validate_catalog(doc):
@@ -35,7 +38,7 @@ def validate_catalog(doc):
         if not condition: raise ValueError(msg)
     def string(v):
         return isinstance(v, str) and bool(v.strip())
-    require(isinstance(doc, dict) and doc.get("schema_version") == 1, "Unsupported research catalog schema")
+    require(isinstance(doc, dict) and doc.get("schema_version") == 2, "Unsupported research catalog schema")
     require(isinstance(doc.get("studies"), list) and doc["studies"], "Empty research catalog")
     slugs, titles, descriptions = set(), set(), set()
     for entry in doc["studies"]:
@@ -49,6 +52,7 @@ def validate_catalog(doc):
         for source in sources:
             require(bool(re.fullmatch(r"https://github\.com/NesmachnyDN/(?:obsidian-knowledge-platform|knowledge-metamodel|architecture-research-lab)/blob/[a-f0-9]{40}/[a-zA-Z0-9_./-]+", source.get("url",""))) and ".." not in source["url"], f"{slug}: source must be a pinned public artifact")
             require(all(string(source.get(lang)) for lang in LOCALES), f"{slug}: missing source label")
+        require(bool(re.fullmatch(r"ARL-[0-9]{3,}",entry.get("arl_id",""))), f"{slug}: missing research ID")
         for lang in LOCALES:
             copy = entry[lang]
             for field, pool in (("title", titles), ("description", descriptions)):
@@ -58,6 +62,18 @@ def validate_catalog(doc):
             require(set(copy["sections"]) == set(SECTIONS), f"{slug}: incomplete sections")
             for key, paragraphs in copy["sections"].items():
                 require(isinstance(paragraphs, list) and len(paragraphs) >= 1 and all(string(p) for p in paragraphs), f"{slug}: missing {key}/{lang}")
+            tables=copy.get("tables",{})
+            require(isinstance(tables,dict) and set(tables)<=set(SECTIONS), f"{slug}: invalid table sections")
+            table_cells=[]
+            for key,table in tables.items():
+                heads,rows=table.get("headers"),table.get("rows")
+                require(isinstance(heads,list) and len(heads)>=2 and all(string(x) for x in heads), f"{slug}: invalid table header")
+                require(isinstance(rows,list) and rows and all(isinstance(row,list) and len(row)==len(heads) and all(string(x) for x in row) for row in rows),f"{slug}: invalid table cells")
+                table_cells.extend(heads)
+                table_cells.extend(x for row in rows for x in row)
+            core=[p for paragraphs in copy["sections"].values() for p in paragraphs]+table_cells
+            require(len(re.findall(r"\b[\w-]+\b"," ".join(core)))>=300,f"{slug}: article too brief")
+            require(not PROJECT_JARGON.search(" ".join([copy["title"],copy["description"],*core])),f"{slug}: project context belongs in sources")
             dia = copy["diagram"]
             require(string(dia["title"]) and string(dia["caption"]) and 2 <= len(dia["lanes"]) <= 4, f"{slug}: invalid diagram")
             for lane in dia["lanes"]:
@@ -134,7 +150,7 @@ def shell(lang, suffix, title, description, body, schema, profile, article=False
 {body}<footer><span>© {esc(profile['name'])}</span><a href="{home}">{home_label}</a></footer></body></html>'''
 
 def badges(e,lang):
-    return f'<div class="research-meta"><span class="research-status status-{e["status"]}">{STATUS[e["status"]][lang]}</span><span>{e["project"]}</span></div>'
+    return f'<div class="research-meta"><span class="research-status status-{e["status"]}">{STATUS[e["status"]][lang]}</span></div>'
 
 def article_card(e,lang):
     c=e[lang]
@@ -162,7 +178,7 @@ def build_list(doc,spec,lang,profile):
             href=path(lang,root+(f"page/{n}/" if n>1 else ""))
             pages.append(f'<a href="{href}" aria-label="{page_label} {n}"'+(' aria-current="page"' if num==n else '')+f'>{n}</a>')
         pagination=f'<nav class="research-pagination" aria-label="{page_label}">{"".join(pages)}</nav>'
-    intro="Исследования по открытым материалам OKP и KMM. На каждой странице указано, что действительно было проверено, а что пока является исследовательским предложением." if ru else "Research grounded in public OKP and KMM materials. Each study distinguishes measured evidence from proposed work."
+    intro="Самостоятельные прикладные исследования архитектуры: постановка проблемы, метод, результаты, практическое применение и границы доказательств." if ru else "Standalone applied architecture studies: practical problem, method, results, application and evidence boundaries."
     stat=f"Материалы {(num-1)*PAGE_SIZE+1}–{(num-1)*PAGE_SIZE+len(items)} из {total}" if ru else f"Studies {(num-1)*PAGE_SIZE+1}–{(num-1)*PAGE_SIZE+len(items)} of {total}"
     body=f'<main id="content" class="research-archive"><header class="research-intro"><h1>{esc(title)}</h1><p class="section-lead">{intro}</p></header><nav class="research-filters" aria-label="{"Темы" if ru else "Topics"}">{"".join(filters)}</nav><p class="research-count">{stat}</p><div class="research-grid">{"".join(article_card(e,lang) for e in items)}</div>{pagination}</main>'
     schema={"@type":"CollectionPage","name":title,"description":description,"mainEntity":{"@type":"ItemList","itemListElement":[{"@type":"ListItem","position":(num-1)*PAGE_SIZE+i+1,"url":pairs(e["slug"]+"/")[lang],"name":e[lang]["title"]} for i,e in enumerate(items)]}}
@@ -172,11 +188,17 @@ def diagram(d):
     lanes="".join(f'<div class="case-diagram-lane"><h4>{esc(l["label"])}</h4><ul>{"".join(f"<li>{esc(n)}</li>" for n in l["nodes"])}</ul></div>' for l in d["lanes"])
     return f'<figure class="case-diagram"><h3>{esc(d["title"])}</h3>{lanes}<figcaption>{esc(d["caption"])}</figcaption></figure>'
 
+def render_table(table):
+    if not table: return ""
+    header="".join(f'<th scope="col">{esc(v)}</th>' for v in table["headers"])
+    rows="".join("<tr>"+"".join(f"<td>{esc(v)}</td>" for v in row)+"</tr>" for row in table["rows"])
+    return f'<div class="research-table-wrap"><table class="research-table"><thead><tr>{header}</tr></thead><tbody>{rows}</tbody></table></div>'
+
 def build_article(doc,e,lang,profile):
     ru=lang=="ru"; c=e[lang]; suffix=e["slug"]+"/"
     source_label="Первоисточники и проверка" if ru else "Primary sources and verification"
     published="Опубликовано в каталоге" if ru else "Catalog publication"
-    sections="".join(f'<section id="{k}"><h2>{SECTIONS[k][lang]}</h2>{"".join(f"<p>{esc(p)}</p>" for p in c["sections"][k])}{diagram(c["diagram"]) if k=="method" else ""}</section>' for k in SECTIONS)
+    sections="".join(f'<section id="{k}"><h2>{SECTIONS[k][lang]}</h2>{"".join(f"<p>{esc(p)}</p>" for p in c["sections"][k])}{render_table(c.get("tables",{}).get(k))}{diagram(c["diagram"]) if k=="method" else ""}</section>' for k in SECTIONS)
     toc="".join(f'<li><a href="#{k}">{SECTIONS[k][lang]}</a></li>' for k in SECTIONS)
     sources="".join(f'<li><a href="{esc(s["url"])}">{esc(s[lang])}</a></li>' for s in e["sources"])
     related=[s for s in sorted_studies(doc) if s["slug"]!=e["slug"] and s["topic"]==e["topic"]][:3]
@@ -184,7 +206,7 @@ def build_article(doc,e,lang,profile):
     home="/" if ru else "/en/"
     body=f'''<main id="content" class="case-page"><nav class="case-breadcrumb" aria-label="{'Путь' if ru else 'Breadcrumb'}"><a href="{home}">{'Портфолио' if ru else 'Portfolio'}</a><span aria-hidden="true">/</span><a href="{base(lang)}">{'Исследования' if ru else 'Research'}</a><span aria-hidden="true">/</span><a href="{path(lang,'topic/'+e['topic']+'/')}">{TOPICS[e['topic']][lang]}</a></nav>
 <article class="case-article"><header class="case-intro">{badges(e,lang)}<h1>{esc(c["title"])}</h1><p class="section-lead">{esc(c["description"])}</p><p class="case-byline"><a href="{home}#experience">{esc(profile["name"])}</a> · {published}: <time datetime="{e["published"]}">{e["published"]}</time></p></header><nav class="case-toc" aria-label="{'Содержание' if ru else 'Contents'}"><h2>{'Содержание' if ru else 'Contents'}</h2><ul>{toc}<li><a href="#sources">{source_label}</a></li></ul></nav>
-{sections}<section id="sources"><h2>{source_label}</h2><p>{'Ссылки зафиксированы на конкретных ревизиях публичного репозитория. Схема выше — пояснение исследования, а не утверждение о промышленной эксплуатации.' if ru else 'Links are pinned to specific public repository revisions. The diagram explains the study; it does not assert production deployment.'}</p><ul class="case-source-links">{sources}</ul></section></article>
+{sections}<section id="sources"><h2>{source_label}</h2><p>{'Ссылки зафиксированы на конкретных ревизиях публичного репозитория. Схема выше — пояснение исследования, а не утверждение о промышленной эксплуатации.' if ru else 'Links are pinned to specific public repository revisions. The diagram explains the study; it does not assert production deployment.'}</p><p>{esc(e["arl_id"])}</p><ul class="case-source-links">{sources}</ul></section></article>
 <aside class="case-related"><h2>{'Другие исследования' if ru else 'Related research'}</h2><ul>{related_html}</ul><a href="{base(lang)}">{'Все исследования' if ru else 'All studies'} →</a></aside></main>'''
     schema={"@type":"TechArticle","headline":c["title"],"description":c["description"],"author":{"@type":"Person","@id":ORIGIN+"#person","name":profile["name"]},"mainEntityOfPage":pairs(suffix)[lang],"datePublished":e["published"],"articleSection":[SECTIONS[k][lang] for k in SECTIONS],"citation":[s["url"] for s in e["sources"]],"isPartOf":{"@type":"CollectionPage","@id":pairs()[lang]}}
     return shell(lang,suffix,c["title"],c["description"],body,schema,profile,article=True)
@@ -197,3 +219,4 @@ def write_pages(output,doc,profiles):
         for e in doc["studies"]:
             target=output/path(lang,e["slug"]+"/").lstrip("/")/"index.html"; target.parent.mkdir(parents=True,exist_ok=True)
             target.write_text(build_article(doc,e,lang,profiles[lang]),encoding="utf-8")
+

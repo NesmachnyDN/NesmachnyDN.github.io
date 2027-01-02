@@ -14,7 +14,7 @@ def merged(current, incoming):
         if e["slug"] in by_slug and e["published"] != by_slug[e["slug"]]["published"]:
             raise ValueError(f"{e['slug']}: publication date must be preserved")
         by_slug[e["slug"]] = e
-    result = {"schema_version": 1, "studies": list(by_slug.values())}
+    result = {"schema_version": 2, "studies": list(by_slug.values())}
     return validate_catalog(result)
 
 def main():
@@ -32,3 +32,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

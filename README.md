@@ -65,16 +65,16 @@ The independent bilingual archive lives at `/research/` and `/en/research/`.
 `research-catalog.json` is the editorial publication layer, separate from the
 portfolio case dataset. Static topic pages and eight-entry pagination are
 generated with stable detail URLs and reciprocal language links. Each study has
-a status (executed experiment, tested prototype, or research analysis), written
-scope/method/findings/limitations, a localized semantic diagram, and commit-pinned
+a status (executed experiment, tested prototype, or research analysis), standalone
+problem/question/method/findings/application/limitations, a localized semantic diagram, and commit-pinned
 public sources. The site build includes every archive page in the sitemap and
 research entries in llms.txt; the normal Pages validation and IndexNow job apply.
 
 For a new public research publication, produce a reviewed JSON export with
-schema_version 1 and one or more complete studies in the same format as
+schema_version 2 and one or more complete standalone studies in the same format as
 `research-catalog.json`. Use a permanent slug, an original catalog publication
 date, a topic and evidence status, both languages, and exact public artifact
-links. Do not mix private vault material or confidential project evidence into
+links. Include a stable ARL ID and at least 300 words of substantive content in each language, explain metrics and results, distinguish observations from expectations, include actionable recommendations and keep source-project terminology in the evidence appendix. The v2 import rejects older abbreviated exports. Do not mix private vault material or confidential project evidence into
 the export. Research analyses must not be labeled executed experiments.
 The intended producer is the separate architecture-research-lab publication
 workflow; it may submit an ordinary portfolio PR using:
@@ -93,3 +93,4 @@ never deletes existing studies. It validates contract shape and pinned URLs, not
 the truth or publication rights of a study; review in the producer and portfolio
 PR is required. No cross-repository credential, external fetch or automatic
 publication from unreviewed content is introduced.
+
