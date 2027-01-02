@@ -9,6 +9,7 @@ from xml.etree import ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlparse
 import build_site
+import research_site
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "_site"
@@ -50,7 +51,7 @@ class Collector(HTMLParser):
         if self.in_jsonld: self.jsonld += data
 
 
-def validate_page(path: Path, expected_lang: str, canonical: str, alternates: dict, case: dict | None = None) -> tuple[int, int]:
+def validate_page(path: Path, expected_lang: str, canonical: str, alternates: dict, case: dict | None = None, research: dict | None = None, listing: bool = False) -> tuple[int, int]:
     parser = Collector()
     text = path.read_text(encoding="utf-8")
     parser.feed(text)
@@ -68,7 +69,31 @@ def validate_page(path: Path, expected_lang: str, canonical: str, alternates: di
         schema = json.loads(parser.jsonld)
         if schema["url"] != canonical or schema["inLanguage"] != expected_lang:
             failures.append(f"{path}: structured metadata mismatch")
-        if case is None:
+        if research is not None:
+            copy = research[expected_lang]
+            if schema["@type"] != "TechArticle" or schema["author"]["@id"] != origin + "#person" or schema["mainEntityOfPage"] != canonical or schema["headline"] != copy["title"] or schema["description"] != copy["description"]:
+                failures.append(f"{path}: invalid research article identity")
+            if schema.get("citation") != [source["url"] for source in research["sources"]]:
+                failures.append(f"{path}: invalid research citations")
+            visible_html = re.sub(r"<script\b[^>]*>.*?</script>", "", text, flags=re.DOTALL)
+            fields = [copy["title"], copy["description"], copy["diagram"]["title"], copy["diagram"]["caption"]]
+            for k, paragraphs in copy["sections"].items():
+                fields += paragraphs
+                if k not in parser.ids or f"#{k}" not in parser.links:
+                    failures.append(f"{path}: research section not navigable: {k}")
+            for lane in copy["diagram"]["lanes"]:
+                fields += [lane["label"], *lane["nodes"]]
+            for field in fields:
+                if escape(field) not in visible_html: failures.append(f"{path}: missing research content")
+            for source in research["sources"]:
+                if source["url"] not in parser.links: failures.append(f"{path}: missing pinned research source")
+        elif listing:
+            if schema["@type"] != "CollectionPage" or schema["mainEntity"]["@type"] != "ItemList":
+                failures.append(f"{path}: invalid catalog schema")
+            for item in schema["mainEntity"]["itemListElement"]:
+                if item["url"].removeprefix(origin.rstrip("/")) not in parser.links:
+                    failures.append(f"{path}: invisible catalog item")
+        elif case is None:
             person = schema["mainEntity"]
             if schema["@type"] != "ProfilePage" or person["@id"] != origin + "#person" or person["@type"] != "Person" or not person["sameAs"]:
                 failures.append(f"{path}: missing stable person identity")
@@ -146,6 +171,14 @@ def main() -> None:
             expected_by_url[canonical] = alternates
             path = SITE / canonical.removeprefix(origin) / "index.html"
             validate_page(path, locale, canonical, alternates, case=detail)
+    catalog = research_site.load_catalog()
+    for suffix, entry in research_site.page_specs(catalog):
+        alternates = research_site.pairs(suffix)
+        for locale in ("ru", "en"):
+            canonical = alternates[locale]
+            expected_by_url[canonical] = alternates
+            path = SITE / canonical.removeprefix(origin) / "index.html"
+            validate_page(path, locale, canonical, alternates, research=entry, listing=entry is None)
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9", "x": "http://www.w3.org/1999/xhtml"}
     sitemap = ET.parse(SITE / "sitemap.xml")
     urls = sitemap.findall("s:url", ns)
@@ -162,8 +195,13 @@ def main() -> None:
     if not re.fullmatch(r"[a-zA-Z0-9-]{8,128}", key):
         raise SystemExit("Invalid IndexNow public verification key")
     llms = (SITE / "llms.txt").read_text(encoding="utf-8")
+    for entry in catalog["studies"]:
+        for lang in ("ru", "en"):
+            if research_site.pairs(entry["slug"]+"/")[lang] not in llms: raise SystemExit("Missing research link in llms.txt")
     for locale, page in (("ru", SITE / "index.html"), ("en", SITE / "en" / "index.html")):
         markdown = (SITE / f"profile.{locale}.md").read_text(encoding="utf-8")
+        if research_site.pairs()[locale] not in markdown or f'href="{research_site.base(locale)}"' not in page.read_text(encoding="utf-8"):
+            raise SystemExit("Missing discoverable research archive")
         profile = data["profile"]["ru"] if locale == "ru" else data["profile"]
         if origin + f"profile.{locale}.md" not in llms: raise SystemExit("Missing llms profile link")
         for item in profile["career_evidence"]:
@@ -182,6 +220,6 @@ def main() -> None:
                 raise SystemExit(f"Markdown case link missing: {anchor}")
     callback = (SITE / "oauth" / "avito" / "callback" / "index.html").read_text(encoding="utf-8")
     if "Avito API" not in callback or "noindex,nofollow" not in callback: raise SystemExit("Avito callback page is invalid")
-    print(f"Validated RU {ru[0]} links/{ru[1]} anchors, EN {en[0]} links/{en[1]} anchors and {2 * len(details)} localized cases; sitemap: {len(expected_by_url)} URLs")
+    print(f"Validated RU {ru[0]} links/{ru[1]} anchors, EN {en[0]} links/{en[1]} anchors and {2 * len(details)} localized cases and {2 * sum(1 for _ in research_site.page_specs(catalog))} research pages; sitemap: {len(expected_by_url)} URLs")
 
 if __name__ == "__main__": main()

@@ -58,3 +58,38 @@ source before notifying IndexNow participants. The notification check is non-blo
 for site availability and can be re-run manually after deployment. The key
 file is a public domain-verification token, not an account credential.
 An accepted notification requests re-crawling, but is not proof of indexing.
+
+### Architecture research archive
+
+The independent bilingual archive lives at `/research/` and `/en/research/`.
+`research-catalog.json` is the editorial publication layer, separate from the
+portfolio case dataset. Static topic pages and eight-entry pagination are
+generated with stable detail URLs and reciprocal language links. Each study has
+a status (executed experiment, tested prototype, or research analysis), written
+scope/method/findings/limitations, a localized semantic diagram, and commit-pinned
+public sources. The site build includes every archive page in the sitemap and
+research entries in llms.txt; the normal Pages validation and IndexNow job apply.
+
+For a new public research publication, produce a reviewed JSON export with
+schema_version 1 and one or more complete studies in the same format as
+`research-catalog.json`. Use a permanent slug, an original catalog publication
+date, a topic and evidence status, both languages, and exact public artifact
+links. Do not mix private vault material or confidential project evidence into
+the export. Research analyses must not be labeled executed experiments.
+The intended producer is the separate architecture-research-lab publication
+workflow; it may submit an ordinary portfolio PR using:
+
+```sh
+python scripts/import_research.py --input /path/to/reviewed-export.json --check
+python scripts/import_research.py --input /path/to/reviewed-export.json
+python -m unittest discover -s tests -p 'test_*.py'
+python scripts/build_site.py
+python scripts/add_favicon.py
+python scripts/validate_site.py
+```
+
+The importer is idempotent by slug, preserves the original publication date, and
+never deletes existing studies. It validates contract shape and pinned URLs, not
+the truth or publication rights of a study; review in the producer and portfolio
+PR is required. No cross-repository credential, external fetch or automatic
+publication from unreviewed content is introduced.

@@ -1,0 +1,13 @@
+.research-cta{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;padding:1.6rem 1.8rem;border:1px solid var(--line);border-radius:16px;background:var(--surface);margin:2rem 0}
+.research-cta h2{margin:0 0 .45rem;font-size:clamp(1.35rem,3vw,2rem)}.research-cta p{margin:0;max-width:65ch;color:var(--muted)}
+.research-cta .button{flex-shrink:0}
+.research-archive{padding:3rem 0 4rem;max-width:1140px}.research-intro{max-width:850px;margin-bottom:1.8rem}.research-intro h1{font-size:clamp(2rem,4.5vw,3.8rem);line-height:1.14;margin-bottom:1rem}
+.research-filters,.research-pagination{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:.55rem;margin:1.2rem 0}
+.research-filters a,.research-pagination a{padding:.55rem .85rem;border:1px solid var(--line);border-radius:9px;text-decoration:none;background:var(--surface);font-size:.87rem;font-weight:650}
+.research-filters a span{color:var(--muted);margin-left:.3rem}.research-filters a[aria-current],.research-pagination a[aria-current]{background:var(--surface-soft);border-color:var(--accent-strong);color:var(--accent-strong)}
+.research-count{color:var(--muted);font-size:.92rem;margin:1.3rem 0 .9rem}
+.research-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.research-card{display:flex;flex-direction:column;align-items:flex-start;gap:.65rem;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1.4rem;min-width:0}.research-card h2{font-size:1.25rem;line-height:1.4;margin:0;overflow-wrap:anywhere}.research-card h2 a{text-decoration:none}.research-card h2 a:hover{text-decoration:underline;color:var(--accent-strong)}.research-card p{color:var(--muted);font-size:.96rem;line-height:1.55;margin:0 0 .4rem}.research-topic{font-size:.83rem;color:var(--accent-strong);margin-top:auto;text-underline-offset:.2em}
+.research-meta{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;color:var(--muted);font-size:.78rem;margin-bottom:.3rem}.research-status{padding:.3rem .6rem;border:1px solid var(--line-strong);border-radius:999px;color:var(--muted);font-weight:650}.status-experiment,.status-prototype{color:var(--accent-strong)}
+.research-pagination{margin-top:1.6rem}.research-pagination a{min-width:2.5rem;text-align:center}
+@media(max-width:720px){.research-archive{padding:1.5rem 1rem 3rem}.research-grid{grid-template-columns:1fr}.research-card{padding:1.2rem}.research-cta{flex-direction:column;align-items:flex-start;padding:1.25rem}.research-filters{gap:.4rem}}

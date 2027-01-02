@@ -93,7 +93,7 @@ class DiscoveryTests(unittest.TestCase):
         ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
         entries = [item.findtext("s:loc", namespaces=ns) for item in root.findall("s:url", ns)]
         self.assertEqual(len(entries), len(set(entries)))
-        self.assertEqual(set(entries), urls | {site.SITE_URL, site.SITE_URL + "en/"})
+        self.assertEqual(set(entries), urls | {site.SITE_URL, site.SITE_URL + "en/"} | {pair[lang] for pair in site.research_site.page_pairs() for lang in ("ru", "en")})
 
     def test_case_content_preserves_status_and_provenance(self):
         details = site.load_case_details(self.data)
